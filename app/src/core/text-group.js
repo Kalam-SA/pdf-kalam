@@ -11,6 +11,7 @@ import {
   deleteRuns,
   uniqueName,
   fallbackVariant,
+  writeLayout,
 } from './text-edit.js';
 import { inverse, rewriteOccurrence } from './image-edit.js';
 import { paragraphVector, validateParagraphLayout, writeParagraphData } from './paragraph-data.js';
@@ -30,6 +31,7 @@ function spacing(previous, run, line) {
   if (
     !previous?.groupable ||
     !run.groupable ||
+    run.column ||
     previous.barrier !== run.barrier ||
     previous.paragraphData !== run.paragraphData ||
     pathKey(previous) !== pathKey(run)
@@ -155,6 +157,7 @@ export function groupTextRuns(runs) {
  * larger block around it that an earlier edit wrote, which is then replaced as one.
  */
 function occurrence(doc, index, run, range = null) {
+  writeLayout(doc, index, run);
   let source = pageSource(doc.getPage(index)),
     resources = doc.getPage(index).node.Resources();
   const path = [];

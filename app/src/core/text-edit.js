@@ -1,3 +1,4 @@
+import { columnJumps, isColumn, splitColumns } from './text-layout.js';
 import {
   PDFArray,
   PDFContext,
@@ -598,6 +599,70 @@ export async function inspectText(doc, index, pdfPage, OPS, layers) {
         visible: hiddenDepth === 0,
       });
   }
+  // The page's own content, and then the same drawing written so that its text can be edited.
+  const page = doc.getPage(index),
+    source = pageSource(page);
+  const found = textRuns(doc, index, source, decoded);
+  if (!found) return [];
+  const layout = editableLayout(source, decoded, found);
+  const better = layout && textRuns(doc, index, layout.source, layout.decoded);
+  if (!better) return found;
+  const written = { from: source, to: layout.source };
+  for (const run of better) run.layout = written;
+  return better;
+}
+
+/**
+ * The page content rewritten to draw the same with its text in pieces that can be edited, and the
+ * decoded text commands that go with it; null when there is nothing to improve. Forms are left
+ * as they are.
+ */
+function editableLayout(source, decoded, runs) {
+  const changes = [],
+    pieces = new Map();
+  for (const run of runs) {
+    if (run.path.length || run.op !== 'TJ' || !run.editable || run.paragraphData) continue;
+    const { glyphs } = decoded[run.decoded];
+    const jumps = columnJumps(glyphs);
+    if (
+      !jumps.length ||
+      glyphs.filter((g) => typeof g === 'number').length !==
+        run.args[0].value.filter((item) => item.type === 'number').length
+    )
+      continue;
+    changes.push({ ...run, text: splitColumns(source, run, jumps) });
+    const parts = [];
+    let from = 0;
+    for (const { glyph } of jumps) {
+      parts.push(glyphs.slice(from, glyph), [glyphs[glyph]]);
+      from = glyph + 1;
+    }
+    parts.push(glyphs.slice(from));
+    pieces.set(run.decoded, parts);
+  }
+  if (!changes.length) return null;
+  let out = source;
+  for (const { start, end, text } of changes.sort((a, b) => b.start - a.start))
+    out = spliceContent(out, start, end, text);
+  return {
+    source: out,
+    decoded: decoded.flatMap((data, i) =>
+      pieces.has(i) ? pieces.get(i).map((glyphs) => ({ ...data, glyphs })) : [data],
+    ),
+  };
+}
+
+/**
+ * Writes to the page the content its runs were found in, before one of them is edited: their
+ * places are those of that content. Once written, or on a page that needed none, does nothing.
+ */
+export function writeLayout(doc, index, run) {
+  const page = doc.getPage(index);
+  if (run.layout && pageSource(page) === run.layout.from) setPageSource(doc, page, run.layout.to);
+}
+
+/** The text runs of the page content `top`, or null where they do not match what was decoded. */
+function textRuns(doc, index, top, decoded) {
   const runs = [];
   const maps = new Map(),
     widths = new Map(),
@@ -831,7 +896,8 @@ export async function inspectText(doc, index, pdfPage, OPS, layers) {
             s.x = s.lineX;
             s.y = s.lineY -= s.leading;
           }
-          const data = decoded[cursor++];
+          const place = cursor++,
+            data = decoded[place];
           if (!data) throw unsupported();
           const { glyphs, font } = data;
           const fonts = get(resources, 'Font');
@@ -899,8 +965,16 @@ export async function inspectText(doc, index, pdfPage, OPS, layers) {
             s.size > 0 &&
             s.hScale > 0 &&
             transform.every(Number.isFinite);
+          const previous = commands[at - 1];
           runs.push({
             ...command,
+            decoded: place,
+            // Another column of the same line: it never joins the text before it.
+            column:
+              previous?.op === 'TJ' &&
+              previous.args[0].value.length === 1 &&
+              previous.args[0].value[0].type === 'number' &&
+              isColumn(previous.args[0].value[0].value),
             source: source.slice(command.start, command.end),
             barrier,
             mcid,
@@ -949,7 +1023,7 @@ export async function inspectText(doc, index, pdfPage, OPS, layers) {
     // The visible box, in order: a box may name its corners in any order (pdf-lib's own
     // getCropBox would then give a negative size, and every clip would look page-sized).
     box = visibleBox(page);
-    walk(pageSource(page), page.node.Resources(), freshState());
+    walk(top, page.node.Resources(), freshState());
     if (cursor !== decoded.length) throw unsupported();
     let blocks = null;
     try {
@@ -961,7 +1035,7 @@ export async function inspectText(doc, index, pdfPage, OPS, layers) {
     return runs;
   } catch {
     // A mismatch means source-to-glyph identity is unproven; never edit a different text run.
-    return [];
+    return null;
   }
 }
 
@@ -1292,6 +1366,7 @@ async function editRuns(doc, index, edits) {
     pruneEditedForms(doc, result.resources, result.source);
     return result;
   };
+  writeLayout(doc, index, prepared[0].run);
   const page = doc.getPage(index);
   const result = rebuild(pageSource(page), page.node.Resources(), 0);
   page.node.set(PDFName.of('Resources'), result.resources);
