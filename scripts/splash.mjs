@@ -9,7 +9,7 @@ app.commandLine.appendSwitch('force-device-scale-factor', '1');
 // Not a top-level await: Electron is ready only once this module has loaded.
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 520, height: 300, frame: false, show: true });
-  await win.loadFile(path.join(root, 'electron/splash/splash.html'));
+  await win.loadFile(path.join(root, 'electron/splash/splash.html'), { query: { square: '1' } });
   await new Promise((done) => setTimeout(done, 500));
   const image = await win.webContents.capturePage();
   const { width, height } = image.getSize();
