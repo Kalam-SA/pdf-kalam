@@ -34,8 +34,14 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
   `app/src/tabs.js`). Un PDF abierto desde el Explorador va a la ventana que ya está abierta. Con el
   botón derecho, una pestaña se pasa a una ventana nueva.
 - Archivo, Abrir recientes.
-- Pantalla de carga e iconos con el logotipo de Grupo Kalam. Salen de `electron/splash/logo.svg`;
-  si se cambia, `npm run brand` los rehace (necesita ImageMagick).
+- Pantalla de carga e icono del programa con el logotipo de Grupo Kalam. Salen de
+  `electron/splash/logo.svg`; si se cambia, `npm run brand` los rehace (necesita ImageMagick).
+- Los textos de la pantalla de carga son dibujos hechos con Century Gothic. Es una fuente comercial:
+  sus archivos no van en el repo ni en el programa. Para cambiar un texto,
+  `node scripts/splash-text.mjs <carpeta con GOTHIC.TTF y GOTHICB.TTF>` y después `npm run brand`.
+- Iconos de la interfaz en un solo color y botones, bordes y selecciones en el naranja de Grupo Kalam
+  (`--ico-mono` en `app/src/glass-icons.css` y `--brand` en `app/src/style.css`). El rojo queda para
+  errores, avisos y acciones que borran.
 
 ## Uso
 

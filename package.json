@@ -1,7 +1,7 @@
 {
   "name": "pdf-kalam",
   "productName": "PDF Kalam",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Portable PDF editor for Windows, based on Puter's PDF Editor.",
@@ -14,7 +14,7 @@
     "test": "npm --prefix app test",
     "brand": "electron scripts/icons.mjs && electron scripts/splash.mjs",
     "build:signer": "node scripts/signer.mjs",
-    "dist": "npm run build:app && npm run build:signer && electron-builder --win portable zip --x64"
+    "dist": "npm run build:app && npm run build:signer && node scripts/portable.mjs && electron-builder --win portable zip --x64"
   },
   "devDependencies": {
     "electron": "45.8.2",
