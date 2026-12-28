@@ -14,7 +14,8 @@ const font = (file) => (fontkit.default || fontkit).create(fs.readFileSync(path.
 const regular = font('GOTHIC.TTF');
 const bold = font('GOTHICB.TTF');
 
-const WIDTH = 440;
+const WIDTH = 300;
+const HEIGHT = 108;
 const TEXTS = {
   es: ['Abriendo…', 'Basado en PDF Editor, de Puter Technologies Inc.', 'Software libre con licencia AGPL-3.0'],
   en: ['Opening…', 'Based on PDF Editor, by Puter Technologies Inc.', 'Free software under the AGPL-3.0 license'],
@@ -37,12 +38,11 @@ const line = (face, text, size, y, color) => {
 };
 for (const [language, [loading, based, license]] of Object.entries(TEXTS)) {
   const svg = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="122" viewBox="0 0 ${WIDTH} 122">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`,
     line(bold, 'PDF Kalam', 23, 23, '#fff'),
     line(regular, loading, 13.5, 46, '#d9dadb'),
-    `<path d="M0 72.5h${WIDTH}" stroke="#6b6c6e"/>`,
-    line(regular, based, 12, 96, '#d9dadb'),
-    line(regular, license, 12, 114, '#d9dadb'),
+    line(regular, based, 12, 84, '#d9dadb'),
+    line(regular, license, 12, 102, '#d9dadb'),
     '</svg>\n',
   ].join('\n');
   fs.writeFileSync(path.join(root, `electron/splash/text-${language}.svg`), svg);
