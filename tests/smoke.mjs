@@ -55,6 +55,14 @@ const dirty = (page) => page.waitForFunction(() => document.title.startsWith('*'
 const toast = (page, text) => page.getByText(text).first().waitFor();
 
 let { app, page, problems } = await launch(file);
+/** The page of the tab with this PDF. */
+const tabOf = async (name) => {
+  for (let i = 0; i < 100; i++) {
+    for (const one of app.windows()) if ((await one.title().catch(() => '')).includes(name)) return one;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  assert.fail(`no tab for ${name}`);
+};
 await title(page, 'Presupuesto ñ 2026.pdf');
 await page.getByText('Presupuesto de prueba, hoja 1').first().waitFor({ state: 'attached' });
 if (shots) await page.waitForTimeout(1500), await page.screenshot({ path: `${shots}/editor.png` });
@@ -113,12 +121,12 @@ step('export to Word');
 // Closing with changes asks; cancelling keeps the window.
 await page.keyboard.press('Control+Shift+R');
 await dirty(page);
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].close());
 await page.locator('dialog.leave-save-dialog').waitFor();
 if (shots) await page.screenshot({ path: `${shots}/close.png` });
 await page.getByRole('button', { name: 'Cancel' }).click();
 assert.equal(app.windows().length, 1);
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].close());
 const gone = app.waitForEvent('close');
 await page.getByRole('button', { name: 'Save and leave' }).click();
 await gone;
@@ -164,7 +172,7 @@ await app.evaluate(({ dialog }, filePath) => {
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
 }, scan);
 await page.keyboard.press('Control+O');
-await title(page, 'escaneo.pdf');
+page = await tabOf('escaneo.pdf');
 await page.getByRole('button', { name: /Scan & OCR/ }).first().click();
 await page.getByText('In this file…').first().click();
 await page.locator('dialog[open] button.primary').first().click();
@@ -178,6 +186,6 @@ await toast(page, 'Saved as ocr.pdf.');
 step('a new PDF asks where to go');
 assert.deepEqual(problems, [], 'no errors in the page');
 const closed = app.waitForEvent('close');
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].close());
 await closed;
 console.log('All passed. Files in', work);

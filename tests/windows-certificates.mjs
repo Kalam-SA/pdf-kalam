@@ -48,6 +48,7 @@ const open = async (signer, pdf = file) => {
 };
 const beginSigning = async (page) => {
   const more = page.getByRole('button', { name: 'Ver más' });
+  await more.or(page.getByRole('button', { name: /^Usar un certificado/ })).first().waitFor();
   if (await more.count()) await more.click();
   await page.getByRole('button', { name: /^Usar un certificado/ }).first().click();
   await page.getByRole('button', { name: /^Firmar digitalmente/ }).first().click();
@@ -106,7 +107,7 @@ await page.getByRole('button', { name: 'Validar todas', exact: true }).click();
 await page.locator('.signature-bar').getByText('Firmado: la firma es válida.').waitFor();
 if (shots) await page.screenshot({ path: `${shots}/win-valida.png` });
 step('and says the signature is valid when Windows trusts it');
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
+await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
 await app.close().catch(() => {});
 
 /* A signed PDF changed by other means. */
@@ -117,7 +118,7 @@ fs.writeFileSync(altered, content);
 {
   const { app, page } = await open(['mono', signer], altered);
   await page.locator('.signature-bar').getByText('Al menos una firma no es válida: el documento se ha alterado o dañado después de firmarlo.').waitFor();
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
   await app.close().catch(() => {});
 }
 step('says when the document was altered');
@@ -128,7 +129,7 @@ step('says when the document was altered');
   await page.getByRole('button', { name: 'Panel de firmas' }).click();
   await page.locator('.signature-details summary').click();
   await page.getByText(/Falta el programa de firma/).waitFor();
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
   await app.close().catch(() => {});
 }
 step('says when the signing program is missing');
@@ -151,7 +152,7 @@ for (const [code, message] of [
   await confirm(again.page);
   await again.page.getByText(message).first().waitFor();
   assert.equal(await again.page.getByText('Firmado. Guarda').count(), 0);
-  await again.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
+  await again.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
   await again.app.close().catch(() => {});
 }
 step('explains a refusal, and leaves the PDF unsigned');

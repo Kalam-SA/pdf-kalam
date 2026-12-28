@@ -78,6 +78,15 @@ const windows = [];
 app.windows().forEach((one) => windows.push(one));
 app.on('window', (one) => windows.push(one));
 let page = await mainPage(app);
+/** The page of the tab with this PDF. */
+const tabOf = async (name) => {
+  for (let i = 0; i < 100; i++) {
+    for (const one of app.windows()) if ((await one.title().catch(() => '')).includes(name)) return one;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  assert.fail(`no tab for ${name}`);
+};
+
 page.setDefaultTimeout(8000);
 const problems = [];
 page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
@@ -85,9 +94,9 @@ page.on('pageerror', (e) => problems.push(String(e)));
 await page.waitForFunction(() => document.title.includes('contrato.pdf'));
 await page.getByText('Contrato de prueba, hoja 1').first().waitFor({ state: 'attached' });
 await page.waitForTimeout(800);
-const visible = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => [w.webContents.getURL(), w.isVisible()]));
+const visible = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map((w) => w.isVisible()));
 assert.equal(visible.length, 1, 'the loading screen is gone');
-assert.ok(visible[0][1], 'the main window is shown');
+assert.ok(visible[0], 'the main window is shown');
 assert.equal(await page.evaluate(() => document.documentElement.lang), 'es');
 assert.ok(windows.some(isSplash), 'a loading screen came first');
 step('a loading screen, and then the app in Spanish');
@@ -167,7 +176,7 @@ await page.getByLabel('Idioma').selectOption('en');
 await page.waitForFunction(() => document.documentElement.lang === 'en');
 await page.getByRole('button', { name: 'Settings' }).first().waitFor();
 step('Settings changes the language');
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].close());
 await app.waitForEvent('close').catch(() => {});
 app = await launch([], { PDF_KALAM_SPLASH: '0' });
 page = await mainPage(app);
@@ -194,7 +203,7 @@ await app.evaluate(({ dialog }, filePath) => {
   dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
 }, scanned);
 await page.keyboard.press('Control+O');
-await page.waitForFunction(() => document.title.includes('escaneo.pdf'));
+page = await tabOf('escaneo.pdf');
 await page.getByRole('button', { name: /^Escaneados y OCR/ }).first().click();
 await page.getByText('En este archivo…').first().click();
 await scan(page);

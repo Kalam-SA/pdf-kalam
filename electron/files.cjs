@@ -31,6 +31,7 @@ class Files {
     this.recentFile = recentFile;
     this.recentPaths = null;
     this.saving = Promise.resolve();
+    this.onRecent = () => {}; // The list changed.
   }
   allow(file) {
     this.allowed.add(keyOf(file));
@@ -139,6 +140,7 @@ class Files {
     this.recentPaths = change(await this.loadRecent()).slice(0, 30);
     const text = JSON.stringify(this.recentPaths, null, 1);
     this.saving = this.saving.then(() => fs.writeFile(this.recentFile, text)).catch(() => {});
+    this.onRecent();
     return this.saving;
   }
   remember(file) {
@@ -147,6 +149,9 @@ class Files {
   }
   forget(file) {
     return this.updateRecent((list) => list.filter((one) => keyOf(one) !== keyOf(file)));
+  }
+  forgetAll() {
+    return this.updateRecent(() => []);
   }
   /** The recent files that are still there. */
   async recent() {
@@ -160,4 +165,4 @@ class Files {
   }
 }
 
-module.exports = { Files, describe, forUi };
+module.exports = { Files, describe, forUi, keyOf };

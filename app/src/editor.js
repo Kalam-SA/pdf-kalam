@@ -39,6 +39,7 @@ import { appsButton } from './apps-panel.js';
 import { userMenuSlot } from './user-menu.js';
 import { createAttachmentsPanel, createLayersPanel } from './side-panels.js';
 import { createSignaturesPanel, createSignatureBar } from './signatures-panel.js';
+import { createTabStrip, recentFiles } from './tabs.js';
 import { canUseInstalled, windowsTrust } from './installed-certificates.js';
 import { chooseDigitalId, signatureDetailsDialog } from './digital-id-dialog.js';
 import {
@@ -242,6 +243,8 @@ export function createEditor({
   onOpenCloud,
   onNew,
   onOpenBytes = null,
+  onOpenRecent = null,
+  onState = null,
   shortcuts,
   protection: initialProtection = null,
   encryptedOriginal = null,
@@ -2639,6 +2642,19 @@ export function createEditor({
       if (b.tabIndex !== index) b.tabIndex = index;
     }
   }
+  const tabStrip = createTabStrip(
+    el(
+      'div',
+      { class: 'document-tab' },
+      el('span', { class: 'editor-brand' }, appIcon(18, 'PDF Kalam')),
+      el(
+        'div',
+        { class: 'document-info' },
+        el('h1', { class: 'document-title' }, nameButton),
+        el('div', { class: 'status-row' }, saveStatus, protectionBadge),
+      ),
+    ),
+  );
   const editorRoot = el(
     'div',
     { class: darkPages ? 'editor dark-pages' : 'editor', 'data-tool': tool },
@@ -2656,17 +2672,7 @@ export function createEditor({
           { class: 'topbar-row' },
           iconButton('Back to your PDFs', 'House', goHome, { class: 'icon-btn home-btn' }),
           menubar.el,
-          el(
-            'div',
-            { class: 'document-tab' },
-            el('span', { class: 'editor-brand' }, appIcon(18, 'PDF Kalam')),
-            el(
-              'div',
-              { class: 'document-info' },
-              el('h1', { class: 'document-title' }, nameButton),
-              el('div', { class: 'status-row' }, saveStatus, protectionBadge),
-            ),
-          ),
+          tabStrip.el,
           el(
             'div',
             { class: 'header-right' },
@@ -2849,6 +2855,7 @@ export function createEditor({
     if (document.title !== title) document.title = title;
     // The desktop window shows the file, marked while it has unsaved changes, as its neighbours do.
     P.setWindowTitle(`${unsaved ? '● ' : ''}${name}`);
+    onState?.({ name, path, unsaved: !!unsaved, blank: !path && !unsaved && blank && session.revision === 0 });
     protectionBadge.hidden = !protection;
     if (tool === 'select' && !access().owner)
       setText(
@@ -9131,6 +9138,21 @@ export function createEditor({
       },
     ];
   }
+  function recentItems() {
+    const files = recentFiles().filter((file) => file.path !== path);
+    if (!files.length) return [{ label: 'No recent PDFs', disabled: true }];
+    return [
+      ...files.slice(0, 12).map((file) => ({
+        label: file.name,
+        // The last folder, which tells two files of one name apart.
+        hint: file.path.split('/').at(-2) || '',
+        icon: 'FileText',
+        onSelect: () => onOpenRecent(file),
+      })),
+      { separator: true },
+      { label: 'Clear this list', icon: 'Trash2', onSelect: () => globalThis.desktop.forgetAll() },
+    ];
+  }
   // Menus are built as they open, so every disabled and checked state is current.
   function fileItems(folded) {
     const cloud = saving || busy;
@@ -9146,6 +9168,7 @@ export function createEditor({
       desktop
         ? { label: 'Open from this device…', icon: 'FolderOpen', onSelect: onOpen }
         : onOpenCloud && { label: 'Open from Puter…', icon: 'Cloud', onSelect: onOpenCloud },
+      onOpenRecent && { label: 'Open recent', icon: 'History', items: recentItems() },
       { separator: true },
       {
         label: path ? 'Save' : 'Save…',
@@ -14920,6 +14943,7 @@ export function createEditor({
     document.removeEventListener('pointerup', endTextDrag, true);
     document.removeEventListener('pointercancel', endTextDrag, true);
     menubar.destroy();
+    tabStrip.destroy();
     reorder.destroy();
     closeMenu();
     document.querySelector('#announcer').textContent = '';
@@ -15005,6 +15029,10 @@ export function createEditor({
     },
     get name() {
       return name;
+    },
+    /** The new, empty PDF the app starts with, still as it was. */
+    get blank() {
+      return !path && untouchedBlank();
     },
     // Leaving asks to save; one already under way is awaited, and its own caller reports a
     // failure. The caller then checks `dirty` to see whether the PDF was saved.

@@ -90,10 +90,12 @@ import {
   FileOutput,
   PanelTopBottomDashed,
   Volume2,
+  History,
 } from 'lucide';
 import { closeMenu } from './menu.js';
 import { glassIcon } from './glass-icons.js';
 const icons = {
+  History,
   FileText,
   Plus,
   Upload,

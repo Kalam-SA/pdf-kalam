@@ -24,6 +24,22 @@ contextBridge.exposeInMainWorld('desktop', {
     if (error) throw new Error(error.message);
   },
   close: () => ipcRenderer.send('close-window'),
+  stay: () => ipcRenderer.send('close-refused'),
+  forgetAll: call('forget-all'),
+  openTabs: call('open-tabs'),
+  openDocument: call('open-document'),
+  tabState: (info) => ipcRenderer.send('tab-state', info),
+  tabSettled: (done) => ipcRenderer.send('tab-settled', done),
+  newTab: () => ipcRenderer.send('tab-new'),
+  showTab: () => ipcRenderer.send('tab-show'),
+  activateTab: (id) => ipcRenderer.send('tab-activate', id),
+  closeTab: (id) => ipcRenderer.send('tab-close', id),
+  tabMenu: (id) => ipcRenderer.send('tab-menu', id),
+  onTabs: (handler) => ipcRenderer.on('tabs', (_event, state) => handler(state)),
+  onRecent: (handler) => ipcRenderer.on('recent', (_event, items) => handler(items)),
+  onGoHome: (handler) => ipcRenderer.on('go-home', () => handler()),
+  onOpenDocument: (handler) =>
+    ipcRenderer.on('open-document', (_event, document) => handler(document)),
   // Only real File objects from a drop have a path, so the page cannot name one of its own.
   droppedFiles: (files) => {
     const paths = files.map((file) => webUtils.getPathForFile(file)).filter(Boolean);

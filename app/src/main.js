@@ -28,6 +28,8 @@ import * as P from './lib/puter.js';
 import { waitFor } from './lib/abort.js';
 import { appsButton, closeAppsPanel, refreshAppsButtons, setAppsAccount } from './apps-panel.js';
 import { configureUserMenu, hasUserMenu, refreshUserMenus, userMenuSlot } from './user-menu.js';
+import { call } from './bridge.js';
+import { createTabStrip, hasTabs, reportTab } from './tabs.js';
 import { safeName, MAX_FILE_SIZE, MAX_IMAGE_SIZE } from './core/file-limits.js';
 
 // pdf-lib's half of the app (about 600 KB) loads with the first PDF, not with the library.
@@ -59,7 +61,8 @@ let user = null,
   openController = null,
   homeGeneration = 0,
   // The library on screen lists again once Puter says who is signed in.
-  refreshLibrary = null;
+  refreshLibrary = null,
+  homeTabs = null;
 const run =
   (fn) =>
   async (...args) => {
@@ -367,6 +370,8 @@ function shortcuts() {
       { class: 'shortcut-list' },
       ...[
         ['Open a PDF', keys('Mod+O')],
+        ['New tab / close tab', keys('Mod+T', 'Mod+W')],
+        ['Next / previous tab', `${keys('Ctrl+Tab')}, with Shift`],
         ['Save', keys('Mod+S')],
         ['Save as', keys('Mod+Shift+S')],
         ['Undo', keys('Mod+Z')],
@@ -448,6 +453,7 @@ function about() {
 async function canLeave(signal) {
   if (signal?.aborted) return false;
   if (!editor?.dirty) return true;
+  globalThis.desktop?.showTab?.(); // The question is asked where it can be seen.
   // Sign-in and saving can outlive this PDF or a newer open that is still reading its bytes.
   const leavingEditor = editor;
   const generation = openGeneration;
@@ -709,8 +715,20 @@ const pickCloud = run(async () => {
     if (token !== cloudOpenGeneration) return;
     throw error;
   }
-  if (token === cloudOpenGeneration && item) await openDesktopItems(item);
+  if (token === cloudOpenGeneration && item) await openInTabs([item].flat());
 });
+/** Files of the disk, each in its tab: this one if it has nothing in it, or another. */
+async function openInTabs(items) {
+  if (!hasTabs()) return openDesktopItems(items);
+  const files = items.filter((item) => item?.path && !P.isDirItem(item));
+  if (!files.length) return openDesktopItems(items); // Says what is wrong with them.
+  const other = files.find((item) => !isPdfName(item.path) && !isPictureName(item.path));
+  if (other)
+    throw new Error(
+      `${other.name || other.path.split('/').pop()} is not a PDF. Open a PDF, or PNG and JPEG pictures.`,
+    );
+  await call(globalThis.desktop.openTabs(files.map((item) => item.path)));
+}
 async function openDocument(
   readBytes,
   name,
@@ -718,6 +736,14 @@ async function openDocument(
   { signal: sourceSignal, source = null, unsaved = false } = {},
 ) {
   if (sourceSignal?.aborted) return;
+  // A PDF that is not a file on disk (a new one, combined files) goes to a tab of its own too,
+  // unless this one is still empty.
+  if (hasTabs() && !path && editor && !editor.blank) {
+    if (readBytes === newBlankPdf) return void globalThis.desktop.newTab();
+    const bytes = await readBytes(new AbortController().signal);
+    await call(globalThis.desktop.openDocument({ name, bytes, unsaved }));
+    return false; // Not opened here, so there is nothing more to say here.
+  }
   cloudOpenGeneration++;
   // The newest request wins: a file launched from the desktop replaces the landing document
   // even while that one is still opening. Reserve its turn before reading or converting the
@@ -771,6 +797,7 @@ async function openDocument(
       if (error.code !== 'encrypted') throw error;
       opened();
       // A protected file opens once its password is known; the working copy is then plain.
+      globalThis.desktop?.tabSettled?.(false);
       const { promptUnlock } = await import('./unlock-dialog.js');
       if (token !== openGeneration) return;
       const unlocked = await promptUnlock(bytes, safeName(name), {
@@ -820,11 +847,11 @@ async function openDocument(
       getUser: () => (accountRefreshRequest || sessionChanged() ? null : user),
       signedOut: () => sessionState === 'out',
       signIn: (signal) => ensureSignedIn({ signal }),
-      goHome: run(async () => {
-        if (await canLeave()) showHome();
-      }),
+      goHome,
       onOpen: pickDevice,
       onNew: run(() => openDocument(newBlankPdf, 'Untitled.pdf')),
+      onOpenRecent: hasTabs() && run((file) => openInTabs([file])),
+      onState: reportTab,
       onOpenBytes: run((bytes, name) =>
         openDocument(async () => bytes, name, null, { unsaved: true }),
       ),
@@ -849,6 +876,9 @@ async function openDocument(
     controller.abort();
   }
 }
+const goHome = run(async () => {
+  if (await canLeave()) showHome();
+});
 /** Whether the focus is on a control in the current view, which replacing the view removes. */
 const viewHasFocus = () =>
   document.activeElement !== document.body && root.contains(document.activeElement);
@@ -889,6 +919,11 @@ function showHome({ accountRefresh = false } = {}) {
   editor = null;
   document.title = 'PDF Kalam';
   P.setWindowTitle('PDF Kalam');
+  reportTab({ name: 'PDF Kalam', path: null, unsaved: false, blank: false, home: true });
+  homeTabs?.destroy();
+  homeTabs = createTabStrip(
+    el('div', { class: 'document-tab' }, icon('House', 15), el('span', {}, 'Home')),
+  );
   if (location.hash !== LIBRARY_HASH) history.replaceState(null, '', LIBRARY_HASH);
   const generation = ++homeGeneration;
   const list = el('div', { class: 'file-list' });
@@ -1033,7 +1068,7 @@ function showHome({ accountRefresh = false } = {}) {
         'FileText',
         run(async () => {
           try {
-            await openCloudItem(file);
+            await openInTabs([file]);
           } catch (error) {
             throw gone(file, error);
           }
@@ -1097,7 +1132,7 @@ function showHome({ accountRefresh = false } = {}) {
           'FolderOpen',
           action(async () => {
             d.close();
-            await openCloudItem(file);
+            await openInTabs([file]);
           }),
         ),
         button(
@@ -1253,6 +1288,7 @@ function showHome({ accountRefresh = false } = {}) {
         'header',
         { class: 'topbar' },
         brand(),
+        hasTabs() && homeTabs.el,
         el(
           'div',
           { class: 'header-right' },
@@ -1409,7 +1445,7 @@ window.addEventListener('drop', (e) => {
   run(async () => {
     // A dropped file is opened from where it is, so Save writes it back there.
     const items = await globalThis.desktop.droppedFiles(files);
-    await (items.length === files.length ? openDesktopItems(items) : openFiles(files));
+    await (items.length === files.length ? openInTabs(items) : openFiles(files));
   })();
 });
 window.addEventListener('hashchange', () => {
@@ -1429,6 +1465,15 @@ document.querySelector('.skip-link')?.addEventListener('click', (e) => {
   e.preventDefault();
   target.focus();
 });
+// Windows gives the focus to the first link of a page when its tab is shown; the skip link is for
+// who reaches it with the Tab key, and would cover the menus otherwise.
+let tabbedAt = -Infinity;
+window.addEventListener('keydown', (e) => e.key === 'Tab' && (tabbedAt = performance.now()), true);
+const quietSkipLink = ({ target }) => {
+  if (target.matches?.('.skip-link') && performance.now() - tabbedAt > 500) target.blur();
+};
+document.addEventListener('focusin', quietSkipLink);
+if (document.activeElement) quietSkipLink({ target: document.activeElement });
 syncThemeColor();
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', syncThemeColor);
 // Nobody has to sign in to work: the app opens straight into a blank PDF (or the library at
@@ -1448,6 +1493,17 @@ async function start() {
 start();
 // The SDK script is async, so the workspace renders before it arrives and the account state
 // is applied once it has loaded. Only a signed-in account changes what the home shows.
+/** What the desktop asked this tab to open; it is told when that is done. */
+const opening = (open) =>
+  run(async () => {
+    try {
+      await open();
+    } finally {
+      // The file took the place of the blank PDF a tab starts with: when it cannot be opened,
+      // the tab still needs something to show.
+      if (!editor && !loading && !root.querySelector('.home')) showHome();
+    }
+  })().finally(() => globalThis.desktop?.tabSettled?.(true));
 const initPuter = async () => {
   // The SDK signs the user in on its own before some cloud calls; the views follow.
   P.onAuth(run(refreshSDKAccount));
@@ -1461,8 +1517,12 @@ const initPuter = async () => {
   if (P.launchedByPuter()) {
     const onItems = (items) => {
       items = Array.isArray(items) ? items : [items];
-      if (items.length) run(() => openDesktopItems(items))();
+      if (items.length) opening(() => openDesktopItems(items));
     };
+    globalThis.desktop?.onOpenDocument?.(({ name, bytes, unsaved }) =>
+      opening(() => openDocument(async () => bytes, name, null, { unsaved })),
+    );
+    globalThis.desktop?.onGoHome?.(goHome);
     // onItemsOpened also replays the launch file. Subscribing to both reads it twice.
     if (globalThis.puter.ui?.onItemsOpened) globalThis.puter.ui.onItemsOpened(onItems);
     else globalThis.puter.ui?.onLaunchedWithItems?.(onItems);
@@ -1477,6 +1537,7 @@ const initPuter = async () => {
       run(async () => {
         if (document.querySelector('dialog.leave-save-dialog[open]')) return;
         if (await canLeave()) P.exitApp();
+        else globalThis.desktop?.stay?.();
       }),
     );
     if (!editor) P.setWindowTitle('PDF Kalam');

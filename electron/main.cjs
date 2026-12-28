@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const certificates = require('./certificates.cjs');
 const { Files, describe } = require('./files.cjs');
+const { Tabs } = require('./tabs.cjs');
 const { LANGUAGES, getLanguage, setLanguage, t } = require('./messages.cjs');
 
 const APP = 'PDF Kalam';
@@ -64,24 +65,12 @@ protocol.registerSchemesAsPrivileged([
 
 const files = new Files(path.join(app.getPath('userData'), 'recientes.json'));
 let lastFolder = null;
-const windows = new Map(); // webContents id → { win, pending, ready, guarded }
-
 /** Files named on the command line: "Open with", or a PDF dropped on the program's icon. */
 const filesIn = (argv, folder) =>
   argv
     .slice(app.isPackaged ? 1 : 2)
     .filter((arg) => !arg.startsWith('-') && /\.(pdf|png|jpe?g)$/i.test(arg))
     .map((arg) => path.resolve(folder, arg));
-
-async function handOver(state) {
-  if (!state.ready || !state.pending.length) return;
-  const paths = state.pending.splice(0);
-  try {
-    state.win.webContents.send('open-items', await files.grant(paths));
-  } catch (error) {
-    dialog.showErrorBox(APP, `${path.basename(paths[0])}: ${describe(error).message}`);
-  }
-}
 
 /* ---------- The screen shown while the program loads ---------- */
 let splash = null;
@@ -103,59 +92,14 @@ function closeSplash() {
   splash?.destroy();
 }
 
-function createWindow(paths = []) {
-  const win = new BrowserWindow({
-    width: 1360,
-    height: 880,
-    minWidth: 480,
-    minHeight: 420,
-    title: APP,
-    show: false,
-    backgroundColor: '#f6f3ef',
-    icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: false,
-    },
-  });
-  const { id } = win.webContents;
-  const state = { win, pending: paths, ready: false, guarded: false };
-  windows.set(id, state);
-  // Shown once the page can be used, so it never appears half drawn; in any case before long.
-  state.show = () => {
-    clearTimeout(late);
-    closeSplash();
-    if (!win.isDestroyed() && !win.isVisible()) win.show();
-  };
-  const late = setTimeout(state.show, 20000);
-  // The page asks about unsaved changes and then closes the window itself. A page that has
-  // crashed cannot, so the window closes at once.
-  win.on('close', (event) => {
-    if (!state.guarded || win.webContents.isCrashed()) return;
-    event.preventDefault();
-    win.webContents.send('close-request');
-  });
-  win.on('closed', () => windows.delete(id));
-  win.on('unresponsive', async () => {
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'warning',
-      message: t('PDF Kalam is not responding.'),
-      buttons: [t('Wait'), t('Close without saving')],
-      cancelId: 0,
-    });
-    if (response === 1 && !win.isDestroyed()) win.destroy();
-  });
-  win.webContents.on('render-process-gone', (_event, { reason }) => {
-    if (reason === 'clean-exit' || win.isDestroyed()) return;
-    dialog.showErrorBox(APP, t('This window stopped working and will be closed.'));
-    win.destroy();
-  });
-  win.loadURL(`${ORIGIN}/index.html`);
-  return win;
-}
+const tabs = new Tabs({
+  name: APP,
+  files,
+  load: (contents) => contents.loadURL(`${ORIGIN}/index.html`),
+  shown: closeSplash,
+});
+const sendRecent = async () => tabs.broadcast('recent', await files.recent());
+files.onRecent = () => sendRecent().catch(() => {});
 
 /* ---------- The page's requests ---------- */
 /** Answers { value } or { error }, from the app's own page only. */
@@ -163,8 +107,8 @@ function answer(channel, handler) {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
       if (!event.senderFrame?.url.startsWith(`${ORIGIN}/`)) throw new Error('Refused.');
-      const win = BrowserWindow.fromWebContents(event.sender);
-      return { value: await handler(win, ...args) };
+      const tab = tabs.of(event.sender);
+      return { value: await handler(tab.window.win, ...args, tab) };
     } catch (error) {
       return { error: describe(error) };
     }
@@ -207,10 +151,11 @@ answer('trash', async (_win, file) => {
   await shell.trashItem(full);
   await files.forget(full);
 });
-answer('set-language', (_win, chosen) => {
+answer('set-language', (_win, chosen, tab) => {
   if (!LANGUAGES.includes(chosen)) throw new Error('Refused.');
   setLanguage(chosen);
   fs.writeFileSync(settingsFile, JSON.stringify({ ...readSettings(), language: chosen }, null, 1));
+  tabs.reload(tab);
 });
 ipcMain.on('language', (event) => {
   event.returnValue = getLanguage();
@@ -226,11 +171,41 @@ answer('sign-with-certificate', (_win, thumbprint, hash, data) =>
 );
 answer('recent', () => files.recent());
 answer('forget', (_win, file) => files.forget(file));
+answer('forget-all', () => files.forgetAll());
+
+/* The tabs. */
+answer('open-tabs', async (_win, paths, tab) => {
+  await files.stat(paths[0]); // One that is gone is for the page to explain.
+  for (const file of paths) files.check(file);
+  tabs.open(paths, tab.window);
+});
+answer('open-document', (_win, { name, bytes, unsaved }, tab) => {
+  tabs.createTab(tab.window, { document: { name: String(name), bytes, unsaved: Boolean(unsaved) } });
+});
+const onTab = (channel, handler) =>
+  ipcMain.on(channel, (event, ...args) => {
+    const tab = tabs.of(event.sender);
+    if (tab) handler(tab, ...args);
+  });
+/** One of the tabs of the page's own window. */
+const sibling = (tab, id) => tab.window.tabs.find((one) => one.id === id);
+const onSibling = (channel, handler) =>
+  onTab(channel, (tab, id) => {
+    const other = sibling(tab, id);
+    if (other) handler(other);
+  });
+onTab('tab-state', (tab, info) => tabs.update(tab, info));
+onTab('tab-settled', (tab, done) => tabs.settled(tab, Boolean(done)));
+onTab('tab-new', (tab) => tabs.createTab(tab.window));
+onTab('tab-show', (tab) => tabs.activate(tab));
+onSibling('tab-activate', (tab) => tabs.activate(tab));
+onSibling('tab-close', (tab) => tabs.requestClose(tab));
+onSibling('tab-menu', (tab) => tabs.menu(tab));
 answer(
   'print',
-  (win) =>
+  (_win, tab) =>
     new Promise((resolve, reject) => {
-      win.webContents.print({ printBackground: true }, (done, reason) => {
+      tab.view.webContents.print({ printBackground: true }, (done, reason) => {
         if (done || /cancel/i.test(reason)) resolve();
         else reject(new Error(t('The PDF could not be printed ({0}).', reason)));
       });
@@ -243,19 +218,13 @@ ipcMain.handle('dropped', async (_event, paths) => {
     return []; // The page then reads the dropped files itself.
   }
 });
-const stateOf = (event) => windows.get(event.sender.id);
-ipcMain.on('ready', (event) => {
-  const state = stateOf(event);
-  if (!state) return;
-  state.ready = true;
-  state.show();
-  handOver(state);
+onTab('ready', (tab) => {
+  tabs.ready(tab);
+  sendRecent().catch(() => {});
 });
-ipcMain.on('guards-close', (event) => {
-  const state = stateOf(event);
-  if (state) state.guarded = true;
-});
-ipcMain.on('close-window', (event) => stateOf(event)?.win.destroy());
+onTab('guards-close', (tab) => (tab.guarded = true));
+onTab('close-window', (tab) => tabs.allow(tab));
+onTab('close-refused', (tab) => tabs.refuse(tab));
 
 /* ---------- The app's own files, and nothing from the network ---------- */
 const POLICY = [
@@ -322,8 +291,8 @@ app.on('web-contents-created', (_event, contents) => {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  // Another launch opens its file in a window of its own, beside the PDFs already open.
-  app.on('second-instance', (_event, argv, folder) => createWindow(filesIn(argv, folder)));
+  // Another launch opens its files in tabs of the window already open.
+  app.on('second-instance', (_event, argv, folder) => tabs.launch(filesIn(argv, folder)));
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
@@ -337,6 +306,6 @@ else {
       (_details, respond) => respond({ cancel: true }),
     );
     if (process.env.PDF_KALAM_SPLASH !== '0') openSplash();
-    createWindow(filesIn(process.argv, process.cwd()));
+    tabs.open(filesIn(process.argv, process.cwd()));
   });
 }

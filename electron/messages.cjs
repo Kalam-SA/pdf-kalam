@@ -3,8 +3,12 @@ const SPANISH = {
   'PDF Kalam is not responding.': 'PDF Kalam no responde.',
   Wait: 'Esperar',
   'Close without saving': 'Cerrar sin guardar',
-  'This window stopped working and will be closed.':
-    'Esta ventana ha dejado de funcionar y se va a cerrar.',
+  'This tab stopped working and will be closed.':
+    'esta pestaña ha dejado de funcionar y se va a cerrar.',
+  'New tab': 'Pestaña nueva',
+  'Move to a new window': 'Mover a una ventana nueva',
+  'Close tab': 'Cerrar pestaña',
+  'Close the other tabs': 'Cerrar las demás pestañas',
   'The PDF could not be printed ({0}).': 'No se ha podido imprimir el PDF ({0}).',
   Cut: 'Cortar',
   Copy: 'Copiar',

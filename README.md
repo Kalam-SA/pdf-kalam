@@ -26,6 +26,10 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 - Al validar una firma se pregunta a Windows si confía en quien emitió el certificado; el original
   no reconocía a ninguna autoridad. Para completar la cadena, Windows puede consultar por internet
   a la autoridad emisora. No se comprueba si el certificado está revocado.
+- Varios PDF en pestañas de una misma ventana, cada una con su propio editor (`electron/tabs.cjs`,
+  `app/src/tabs.js`). Un PDF abierto desde el Explorador va a la ventana que ya está abierta. Con el
+  botón derecho, una pestaña se pasa a una ventana nueva.
+- Archivo, Abrir recientes.
 - Pantalla de carga e iconos con el logotipo de Grupo Kalam. Salen de `electron/splash/logo.svg`;
   si se cambia, `npm run brand` los rehace (necesita ImageMagick).
 
@@ -37,6 +41,7 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
     node tests/smoke.mjs   # recorre la app de escritorio
     node tests/spanish.mjs # español, OCR y firma con certificados ficticios (necesita openssl)
     node tests/windows-certificates.mjs # firma con certificados del almacén (en Linux, con mono)
+    node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     npm run dist       # genera el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.

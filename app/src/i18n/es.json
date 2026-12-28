@@ -1363,6 +1363,7 @@
  "Pictures to PDF": "Imágenes a PDF",
  "Try a sample PDF": "Probar con un PDF de ejemplo",
  "Getting started.pdf": "Primeros pasos.pdf",
+ "Local workspace": "En este equipo",
  "Recent PDFs": "PDF recientes",
  "PDFs never leave this computer.": "Los PDF nunca salen de este ordenador.",
  "Close this dialog to open a dropped file.": "Cierra este cuadro para abrir un archivo soltado.",
@@ -1990,5 +1991,17 @@
  "Windows does not recognize the authority that issued the certificate ({0}).": "Windows no reconoce a la autoridad que emitió el certificado ({0}).",
  "Windows does not trust the certificate ({0}).": "Windows no confía en el certificado ({0}).",
  "Windows could not check the certificate: {0}": "Windows no ha podido comprobar el certificado: {0}",
- "At least one signature is invalid: the document was altered or damaged after it was signed.": "Al menos una firma no es válida: el documento se ha alterado o dañado después de firmarlo."
+ "At least one signature is invalid: the document was altered or damaged after it was signed.": "Al menos una firma no es válida: el documento se ha alterado o dañado después de firmarlo.",
+ "Home": "Inicio",
+ "Close {0}": "Cerrar {0}",
+ "Close tab": "Cerrar pestaña",
+ "{0}, unsaved changes": "{0}, con cambios sin guardar",
+ "New tab": "Pestaña nueva",
+ "New tab (Ctrl+T)": "Pestaña nueva (Ctrl+T)",
+ "Open PDFs": "PDF abiertos",
+ "Open recent": "Abrir recientes",
+ "Clear this list": "Vaciar esta lista",
+ "New tab / close tab": "Pestaña nueva / cerrar pestaña",
+ "Next / previous tab": "Pestaña siguiente / anterior",
+ "{0}, with Shift": "{0}, con Mayús"
 }
