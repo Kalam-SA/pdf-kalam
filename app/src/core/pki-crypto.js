@@ -317,9 +317,16 @@ export function signatureAlgorithmFor(privateKey, { cms = false } = {}) {
   }[hash];
   return algorithmIdentifier(id, nullValue());
 }
-/** Sign `data` with a Web Crypto private key; ECDSA signatures come back DER-encoded. */
+/**
+ * Sign `data` with a Web Crypto private key, or with one kept elsewhere that signs through its
+ * own `sign(hash, data)`; ECDSA signatures come back DER-encoded.
+ */
 export async function signData(privateKey, data) {
   const hash = signingHash(privateKey);
+  if (privateKey.sign) {
+    const signature = await privateKey.sign(hash, data);
+    return privateKey.algorithm.name === 'ECDSA' ? ecdsaRawToDer(signature) : signature;
+  }
   if (privateKey.algorithm.name === 'ECDSA') {
     const raw = new Uint8Array(await subtle().sign({ name: 'ECDSA', hash }, privateKey, data));
     return ecdsaRawToDer(raw);

@@ -3,6 +3,7 @@
  * this provides the few SDK calls it makes on top of the local disk instead, through the bridge
  * in electron/preload.cjs. There is no account and no network.
  */
+import { call } from './bridge.js';
 import { language } from './i18n/index.js';
 
 const { desktop } = globalThis;
@@ -13,13 +14,6 @@ function cancelled() {
   const error = new Error('Save cancelled.');
   error.code = 'sign-in-cancelled';
   return error;
-}
-
-/** Errors cross the bridge as data, since Electron would rewrite their messages. */
-async function call(promise) {
-  const { value, error } = await promise;
-  if (!error) return value;
-  throw Object.assign(new Error(error.message), { code: error.code });
 }
 
 /** Writes a new file where the person chooses. Rejects quietly when they cancel. */

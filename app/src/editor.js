@@ -9797,7 +9797,7 @@ export function createEditor({
       throw new Error('This document is certified and allows no changes, so it cannot be signed.');
     const chosen = await chooseDigitalId(digitalIds, dialogOptions);
     if (!chosen || destroyed) return;
-    if (!digitalIds.includes(chosen)) digitalIds.unshift(chosen);
+    if (!chosen.installed && !digitalIds.includes(chosen)) digitalIds.unshift(chosen);
     const details = await signatureDetailsDialog(chosen.summary, { certify, ...dialogOptions });
     if (!details || destroyed || busy) return;
     const { signPdf } = await import('./core/digital-signature.js');

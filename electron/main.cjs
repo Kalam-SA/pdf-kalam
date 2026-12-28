@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const certificates = require('./certificates.cjs');
 const { Files, describe } = require('./files.cjs');
 const { LANGUAGES, getLanguage, setLanguage, t } = require('./messages.cjs');
 
@@ -214,6 +215,14 @@ answer('set-language', (_win, chosen) => {
 ipcMain.on('language', (event) => {
   event.returnValue = getLanguage();
 });
+ipcMain.on('can-use-installed', (event) => {
+  event.returnValue = certificates.available();
+});
+answer('certificates', () => certificates.list());
+answer('certificate-chain', (_win, thumbprint) => certificates.chain(thumbprint));
+answer('sign-with-certificate', (_win, thumbprint, hash, data) =>
+  certificates.sign(thumbprint, hash, data),
+);
 answer('recent', () => files.recent());
 answer('forget', (_win, file) => files.forget(file));
 answer(

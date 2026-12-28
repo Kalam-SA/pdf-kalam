@@ -19,8 +19,12 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 - El texto nuevo y el reconocido conservan todas sus letras al buscar y copiar («Año» se leía «Añ»).
 - Los importes alineados a la derecha conservan su borde al editarlos.
 - Los nombres largos de los certificados se escriben en varias líneas en la firma.
-- Pantalla de carga (`electron/splash/`). Con un `logo.png` en esa carpeta muestra el logotipo;
-  después hay que ejecutar `npm run splash` para rehacer `build/splash.bmp`.
+- Firma con los certificados instalados en Windows, sin leer ni exportar su clave privada: la firma
+  la hace Windows o el programa que custodia la clave (una tarjeta, Redtrust…). Se encarga
+  `PDF_KALAM-firma.exe` (código en `signer/`), un programa aparte con nombre propio. Si Redtrust
+  limita qué programas usan un certificado, ese es el que hay que autorizar.
+- Pantalla de carga e iconos con el logotipo de Grupo Kalam. Salen de `electron/splash/logo.svg`;
+  si se cambia, `npm run brand` los rehace (necesita ImageMagick).
 
 ## Uso
 
@@ -29,6 +33,7 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
     npm test           # pruebas del editor
     node tests/smoke.mjs   # recorre la app de escritorio
     node tests/spanish.mjs # español, OCR y firma con certificados ficticios (necesita openssl)
+    node tests/windows-certificates.mjs # firma con certificados del almacén (en Linux, con mono)
     npm run dist       # genera el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.
@@ -39,8 +44,11 @@ Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al pr
 | --- | --- |
 | `app/` | El editor (código de Puter modificado), con sus pruebas y documentación originales |
 | `electron/` | El programa de escritorio |
+| `signer/` | El programa que firma con los certificados de Windows (C#) |
 | `build/` | Iconos del ejecutable e imagen de carga |
 | `tests/` | Prueba de la app de escritorio completa |
+
+El programa de firma se compila con el compilador de C# que trae Windows o, en Linux, con `mono-mcs`.
 
 No van al repositorio: `node_modules/`, `app/dist/`, `release/` (el `.exe` se publica como
 *release* de GitHub), los ajustes locales (`PDF_KALAM-datos/`) y la carpeta `privado/`, pensada

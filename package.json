@@ -1,7 +1,7 @@
 {
   "name": "pdf-kalam",
   "productName": "PDF Kalam",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Portable PDF editor for Windows, based on Puter's PDF Editor.",
@@ -12,8 +12,9 @@
     "build:app": "npm --prefix app run build",
     "start": "npm run build:app && electron .",
     "test": "npm --prefix app test",
-    "splash": "electron scripts/splash.mjs",
-    "dist": "npm run build:app && electron-builder --win portable zip --x64"
+    "brand": "electron scripts/icons.mjs && electron scripts/splash.mjs",
+    "build:signer": "node scripts/signer.mjs",
+    "dist": "npm run build:app && npm run build:signer && electron-builder --win portable zip --x64"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -24,6 +25,7 @@
     "productName": "PDF Kalam",
     "files": ["electron/**/*", "app/dist/**/*", "package.json", "LICENSE"],
     "asar": true,
+    "extraResources": [{ "from": "build/signer", "to": "." }],
     "electronLanguages": ["es", "en-US"],
     "directories": { "app": ".", "output": "release", "buildResources": "build" },
     "win": { "icon": "build/icon.ico", "artifactName": "PDF_KALAM-${version}-carpeta.${ext}" },

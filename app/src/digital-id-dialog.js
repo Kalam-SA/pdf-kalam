@@ -1,7 +1,12 @@
 import { el, button, modal, download } from './lib/ui.js';
+import {
+  canUseInstalled,
+  installedCertificates,
+  installedIdentity,
+} from './installed-certificates.js';
 
 /**
- * Digital IDs for certificate signatures: open a .pfx/.p12 file with its password, or create
+ * Digital IDs for certificate signatures: use a certificate installed in Windows, open a .pfx/.p12 file with its password, or create
  * a new self-signed ID (offered as a .p12 download so it can be used again). IDs stay in this
  * tab's memory only; nothing is stored on the device.
  */
@@ -51,6 +56,8 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
       }
       dialog.querySelector('.dialog-error').hidden = true;
     };
+    const installable = canUseInstalled();
+    const first = identities.length ? 'existing' : installable ? 'installed' : 'file';
     const radios = el(
       'div',
       { class: 'choice-list', role: 'radiogroup', 'aria-label': 'Digital ID' },
@@ -72,6 +79,19 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
           ),
         ),
       ),
+      installable &&
+        el(
+          'label',
+          { class: 'choice-row' },
+          el('input', {
+            type: 'radio',
+            name: 'digital-id',
+            value: 'installed',
+            checked: first === 'installed',
+            onchange: () => mode('installed'),
+          }),
+          el('span', {}, 'Use a certificate installed in Windows'),
+        ),
       el(
         'label',
         { class: 'choice-row' },
@@ -79,7 +99,7 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
           type: 'radio',
           name: 'digital-id',
           value: 'file',
-          checked: !identities.length,
+          checked: first === 'file',
           onchange: () => mode('file'),
         }),
         el('span', {}, 'Use a digital ID file (.pfx or .p12)'),
@@ -126,8 +146,59 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
       class: 'input',
       autocomplete: 'new-password',
     });
+    const installedList = el('select', { class: 'input', disabled: true });
+    const installedNote = el('p', { class: 'muted', role: 'status' });
+    let installed = [];
+    const dayOf = (date) => date.toLocaleDateString(undefined, { dateStyle: 'medium' });
+    // A long name hides the rest of its option, so the date is written below too.
+    const showValidity = () => {
+      const { summary } = installed[Number(installedList.value)];
+      installedNote.textContent = `Valid until ${dayOf(summary.validTo)}. Windows signs with the certificate, and may ask for its PIN or your confirmation.`;
+    };
+    installedList.onchange = showValidity;
+    const findInstalled = async () => {
+      installedNote.textContent = 'Looking for certificates…';
+      try {
+        const { describeIdentity } = await import('./core/digital-signature.js');
+        const found = (await installedCertificates()).flatMap((entry) => {
+          try {
+            return [{ entry, summary: describeIdentity(entry) }];
+          } catch {
+            return []; // Not a certificate this app can read.
+          }
+        });
+        installed = found
+          .filter(({ summary }) => !validityProblem(summary))
+          .sort((a, b) => a.summary.commonName.localeCompare(b.summary.commonName));
+        installedList.replaceChildren(
+          ...installed.map(({ summary }, i) => {
+            const until = dayOf(summary.validTo);
+            return el(
+              'option',
+              { value: String(i) },
+              `${summary.commonName || summary.subject} (valid until ${until})`,
+            );
+          }),
+        );
+        installedList.disabled = !installed.length;
+        if (installed.length) showValidity();
+        else
+          installedNote.textContent = found.length
+            ? 'The certificates installed in Windows have expired or are not valid yet.'
+            : 'There are no certificates to sign with in Windows. If Redtrust manages them, check that it is connected.';
+      } catch (error) {
+        installedNote.textContent = errorText(error);
+      }
+    };
     const sections = {
       existing: el('div', { class: 'stack' }),
+      installed: el(
+        'div',
+        { class: 'stack' },
+        field('id-installed', 'Certificate', installedList),
+        installedNote,
+        el('div', {}, button('Search again', null, () => findInstalled())),
+      ),
       file: el(
         'div',
         { class: 'stack' },
@@ -160,6 +231,7 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
       ),
       radios,
       sections.existing,
+      sections.installed,
       sections.file,
       sections.create,
     );
@@ -190,6 +262,13 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
           const problem = validityProblem(chosen.summary);
           if (problem) return fail(problem);
           result = chosen;
+        } else if (choice === 'installed') {
+          const chosen = installed[Number(installedList.value)];
+          if (!chosen) return fail('Choose a certificate.', installedList);
+          const identity = await installedIdentity(chosen.entry);
+          if (!dialog.open) return;
+          // Looked up again each time: an agent can take a certificate away meanwhile.
+          result = { identity, summary: chosen.summary, installed: true };
         } else if (choice === 'file') {
           const chosen = file.files?.[0];
           if (!chosen) return fail('Choose a digital ID file.', file);
@@ -256,7 +335,8 @@ export function chooseDigitalId(identities = [], { signal } = {}) {
       { signal },
     );
     dialog.addEventListener('close', () => resolve(result), { once: true });
-    mode(identities.length ? 'existing' : 'file');
+    mode(first);
+    if (installable) findInstalled();
   });
 }
 

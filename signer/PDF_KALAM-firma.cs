@@ -1,0 +1,209 @@
+// Signs with the certificates installed in Windows, for PDF Kalam.
+//
+// The private key never leaves Windows: this program hands the data to whatever provider holds
+// the key (Windows itself, a smart card, or an agent such as Redtrust's), which signs it or
+// refuses. It is a program of its own, with its own name, so such an agent can tell it apart.
+//
+//   PDF_KALAM-firma list                       the certificates that can sign
+//   PDF_KALAM-firma chain <thumbprint>         the certificates of its issuers
+//   PDF_KALAM-firma sign <thumbprint> <hash>   signs the base64 data on standard input
+//
+// Answers with one line of JSON. Written in C# 5, so the compiler that comes with Windows builds
+// it too: see scripts/signer.mjs.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+[assembly: AssemblyTitle("PDF Kalam: firma con certificados de Windows")]
+[assembly: AssemblyProduct("PDF Kalam")]
+[assembly: AssemblyCompany("Grupo Kalam")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
+
+static class Program
+{
+    sealed class Refusal : Exception
+    {
+        public readonly string Code;
+        public Refusal(string code, string message) : base(message) { Code = code; }
+    }
+
+    static int Main(string[] args)
+    {
+        string answer;
+        int exit = 0;
+        try
+        {
+            string command = args.Length > 0 ? args[0] : "";
+            if (command == "list") answer = List();
+            else if (command == "chain" && args.Length == 2) answer = Chain(args[1]);
+            else if (command == "sign" && args.Length == 3)
+                answer = Sign(args[1], args[2], Convert.FromBase64String(Console.In.ReadToEnd().Trim()));
+            else throw new Refusal("usage", "list | chain <thumbprint> | sign <thumbprint> <hash>");
+        }
+        catch (Exception error)
+        {
+            Refusal refusal = error as Refusal;
+            answer = "{\"error\":{\"code\":" + Quote(refusal != null ? refusal.Code : CodeOf(error))
+                + ",\"hresult\":" + Quote("0x" + error.HResult.ToString("X8"))
+                + ",\"message\":" + Quote(error.Message) + "}}";
+            exit = 1;
+        }
+        using (Stream output = Console.OpenStandardOutput())
+        {
+            byte[] bytes = new UTF8Encoding(false).GetBytes(answer + "\n");
+            output.Write(bytes, 0, bytes.Length);
+        }
+        return exit;
+    }
+
+    static string List()
+    {
+        List<string> items = new List<string>();
+        foreach (X509Certificate2 certificate in Personal())
+        {
+            // Asks only whether there is a key. Opening it could bring up a PIN prompt.
+            if (!certificate.HasPrivateKey || !CanSign(certificate)) continue;
+            string key = KeyOf(certificate);
+            if (key == null) continue;
+            items.Add("{\"thumbprint\":" + Quote(certificate.Thumbprint)
+                + ",\"key\":" + Quote(key)
+                + ",\"certificate\":" + Quote(Convert.ToBase64String(certificate.RawData)) + "}");
+        }
+        return "{\"certificates\":[" + string.Join(",", items.ToArray()) + "]}";
+    }
+
+    static string Chain(string thumbprint)
+    {
+        List<string> items = new List<string>();
+        using (X509Chain chain = new X509Chain())
+        {
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(5);
+            chain.Build(Find(thumbprint));
+            for (int i = 1; i < chain.ChainElements.Count; i++)
+                items.Add(Quote(Convert.ToBase64String(chain.ChainElements[i].Certificate.RawData)));
+        }
+        return "{\"chain\":[" + string.Join(",", items.ToArray()) + "]}";
+    }
+
+    static string Sign(string thumbprint, string hash, byte[] data)
+    {
+        HashAlgorithmName name;
+        if (hash == "SHA-256") name = HashAlgorithmName.SHA256;
+        else if (hash == "SHA-384") name = HashAlgorithmName.SHA384;
+        else if (hash == "SHA-512") name = HashAlgorithmName.SHA512;
+        else throw new Refusal("algorithm", "Unknown hash " + hash);
+        X509Certificate2 certificate = Find(thumbprint);
+        byte[] signature;
+        bool valid;
+        if (KeyOf(certificate) == "RSA")
+        {
+            using (RSA key = certificate.GetRSAPrivateKey())
+            {
+                if (key == null) throw new Refusal("no-key", "No private key");
+                signature = key.SignData(data, name, RSASignaturePadding.Pkcs1);
+            }
+            using (RSA key = certificate.GetRSAPublicKey())
+                valid = key.VerifyData(data, signature, name, RSASignaturePadding.Pkcs1);
+        }
+        else
+        {
+            using (ECDsa key = certificate.GetECDsaPrivateKey())
+            {
+                if (key == null) throw new Refusal("no-key", "No private key");
+                signature = key.SignData(data, name);
+            }
+            using (ECDsa key = certificate.GetECDsaPublicKey())
+                valid = key.VerifyData(data, signature, name);
+        }
+        // A provider that signs with some other key must not leave a broken signature in a PDF.
+        if (!valid) throw new Refusal("mismatch", "The signature does not match the certificate");
+        return "{\"signature\":" + Quote(Convert.ToBase64String(signature)) + "}";
+    }
+
+    static X509Certificate2Collection Personal()
+    {
+        X509Store store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadOnly);
+        return store.Certificates; // The store stays open for as long as this program runs.
+    }
+
+    static X509Certificate2 Find(string thumbprint)
+    {
+        foreach (X509Certificate2 certificate in Personal())
+            if (string.Equals(certificate.Thumbprint, thumbprint, StringComparison.OrdinalIgnoreCase))
+                return certificate;
+        throw new Refusal("not-found", "The certificate is no longer in the store");
+    }
+
+    static bool CanSign(X509Certificate2 certificate)
+    {
+        // The certificates Windows gives a computer that joins an organization are not a person's.
+        if (certificate.Issuer.IndexOf("CN=MS-Organization-", StringComparison.OrdinalIgnoreCase) >= 0)
+            return false;
+        foreach (X509Extension extension in certificate.Extensions)
+        {
+            X509KeyUsageExtension usage = extension as X509KeyUsageExtension;
+            if (usage != null)
+                return (usage.KeyUsages
+                    & (X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.NonRepudiation)) != 0;
+        }
+        return true;
+    }
+
+    /// RSA, or the name of the key's curve; null for a key PDF Kalam cannot sign with.
+    static string KeyOf(X509Certificate2 certificate)
+    {
+        string algorithm = certificate.GetKeyAlgorithm();
+        if (algorithm == "1.2.840.113549.1.1.1") return "RSA";
+        if (algorithm != "1.2.840.10045.2.1") return null;
+        string curve = BitConverter.ToString(certificate.GetKeyAlgorithmParameters());
+        if (curve == "06-08-2A-86-48-CE-3D-03-01-07") return "P-256";
+        if (curve == "06-05-2B-81-04-00-22") return "P-384";
+        if (curve == "06-05-2B-81-04-00-23") return "P-521";
+        return null;
+    }
+
+    static string CodeOf(Exception error)
+    {
+        switch (unchecked((uint)error.HResult))
+        {
+            case 0x800704C7: // ERROR_CANCELLED
+            case 0x8010006E: // SCARD_W_CANCELLED_BY_USER
+            case 0x80090036: // NTE_USER_CANCELLED
+                return "cancelled";
+            case 0x80070005: // E_ACCESSDENIED
+            case 0x80090010: // NTE_PERM
+            case 0x80090022: // NTE_SILENT_CONTEXT
+                return "denied";
+            case 0x8009000D: // NTE_NO_KEY
+            case 0x80090011: // NTE_NOT_FOUND
+            case 0x80090016: // NTE_BAD_KEYSET
+            case 0x80090019: // NTE_KEYSET_NOT_DEF
+                return "no-key";
+            case 0x80090008: // NTE_BAD_ALGID
+            case 0x80090029: // NTE_NOT_SUPPORTED
+                return "algorithm";
+            default:
+                return "failed";
+        }
+    }
+
+    static string Quote(string text)
+    {
+        StringBuilder quoted = new StringBuilder("\"");
+        foreach (char c in text ?? "")
+        {
+            if (c == '"' || c == '\\') quoted.Append('\\').Append(c);
+            else if (c < ' ') quoted.Append("\\u").Append(((int)c).ToString("x4"));
+            else quoted.Append(c);
+        }
+        return quoted.Append('"').ToString();
+    }
+}

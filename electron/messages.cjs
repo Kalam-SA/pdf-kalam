@@ -21,6 +21,21 @@ const SPANISH = {
   'The disk is full.': 'El disco está lleno.',
   'This name could not be used.': 'No se ha podido usar este nombre.',
   '{0} already exists in this folder.': '{0} ya existe en esta carpeta.',
+  'Signing was cancelled.': 'Se ha cancelado la firma.',
+  'Windows did not allow this certificate to be used. If it is managed with Redtrust, ask its administrator to allow PDF Kalam (PDF_KALAM-firma.exe).':
+    'Windows no ha permitido usar este certificado. Si lo gestiona Redtrust, pide a su administrador que autorice PDF Kalam (PDF_KALAM-firma.exe).',
+  'The private key of this certificate is not available. Check that the program that manages it is running and connected.':
+    'La clave privada de este certificado no está disponible. Comprueba que el programa que lo gestiona está abierto y conectado.',
+  'The program that manages this certificate cannot sign with SHA-256.':
+    'El programa que gestiona este certificado no puede firmar con SHA-256.',
+  'The signature received does not match the certificate, so it was not used.':
+    'La firma recibida no corresponde al certificado, así que no se ha usado.',
+  'This certificate is no longer installed in Windows.':
+    'Este certificado ya no está instalado en Windows.',
+  'The signing program could not be started ({0}).': 'No se ha podido abrir el programa de firma ({0}).',
+  'Windows took too long to answer. Try again.':
+    'Windows ha tardado demasiado en responder. Vuelve a intentarlo.',
+  'Windows could not use this certificate ({0}).': 'Windows no ha podido usar este certificado ({0}).',
   'Open this file first.': 'Abre antes este archivo.',
 };
 let language = 'es';
