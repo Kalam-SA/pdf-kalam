@@ -84,8 +84,12 @@ static class Program
     public static void Say(object answer)
     {
         byte[] bytes = new UTF8Encoding(false).GetBytes(Json.Serialize(answer) + "\n");
-        Output.Write(bytes, 0, bytes.Length);
-        Output.Flush();
+        try
+        {
+            Output.Write(bytes, 0, bytes.Length);
+            Output.Flush();
+        }
+        catch (IOException) { } // PDF Kalam was closed; the job goes on without it.
     }
 
     static Request Request()
@@ -188,6 +192,17 @@ sealed class Settings
     public bool Collate { get { return Get(CollateAt, CollateBit, 0) == 1; } set { Set(CollateAt, CollateBit, value ? 1 : 0); } }
     public int Duplex { get { return Get(DuplexAt, DuplexBit, 1); } set { Set(DuplexAt, DuplexBit, value); } }
     public bool Color { get { return Get(ColorAt, ColorBit, 1) == 2; } set { Set(ColorAt, ColorBit, value ? 2 : 1); } }
+    /// <summary>Takes the choices a request brings and leaves the rest as they were.</summary>
+    public void Take(Request choices)
+    {
+        if (choices.Has("paper")) Paper = choices.Int("paper", 0);
+        if (choices.Has("landscape")) Landscape = choices.Flag("landscape");
+        if (choices.Has("bin")) Bin = choices.Int("bin", 0);
+        if (choices.Has("copies")) Copies = choices.Int("copies", 1);
+        if (choices.Has("collate")) Collate = choices.Flag("collate");
+        if (choices.Has("duplex")) Duplex = choices.Int("duplex", 1);
+        if (choices.Has("color")) Color = choices.Flag("color");
+    }
     /// <summary>The driver must not scale what is already placed to scale.</summary>
     public void NoScale() { if ((Fields & ScaleBit) != 0) Set(ScaleAt, ScaleBit, 100); }
 
@@ -398,6 +413,7 @@ static class Printers
     {
         try { Native.SetProcessDPIAware(); } catch (EntryPointNotFoundException) { }
         Settings settings = Of(request);
+        settings.Take(request);
         IntPtr window = new IntPtr(long.Parse(request.Text("window") ?? "0", CultureInfo.InvariantCulture));
         Settings chosen = Ask(request.Text("printer"), settings, window, true);
         if (chosen == null) return new Dictionary<string, object> { { "cancelled", true } };
@@ -510,10 +526,9 @@ static class Job
         finally { Marshal.FreeHGlobal(bits); }
     }
 
-    static void DrawAsPicture(IntPtr dc, Sheet sheet, IntPtr page, Box place, int flags)
+    static void DrawAsPicture(IntPtr dc, Sheet sheet, IntPtr page, Box place, int flags, int dpi)
     {
-        // Finer than 600 dots per inch only makes the job heavier.
-        int step = Math.Max(1, (int)Math.Ceiling(Math.Max(sheet.DpiX, sheet.DpiY) / 600.0));
+        int step = Math.Max(1, (int)Math.Ceiling(Math.Max(sheet.DpiX, sheet.DpiY) / (double)dpi));
         Box small = new Box {
             X = (int)Math.Floor((double)place.X / step), Y = (int)Math.Floor((double)place.Y / step),
             Width = Math.Max(1, place.Width / step), Height = Math.Max(1, place.Height / step) };
@@ -535,12 +550,11 @@ static class Job
         string name = request.Text("printer");
         Settings settings = Printers.Of(request);
         settings.NoScale();
-        settings.Copies = request.Int("copies", 1);
-        settings.Collate = request.Flag("collate");
-        if (request.Has("duplex")) settings.Duplex = request.Int("duplex", 1);
-        if (request.Has("color")) settings.Color = request.Flag("color");
+        settings.Take(request);
         List<Request> pages = request.Items("pages");
         int flags = Flags(request);
+        // Finer than 600 dots per inch only makes the job heavier. A PDF may allow no more than 150.
+        int dpi = request.Int("dpi", 600);
         bool otherPaper = false;
 
         Settings now = For(name, settings, pages[0]);
@@ -575,9 +589,9 @@ static class Job
                     Box place = sheet.Place(item.Numbers("place"));
                     // Drawn as lines and letters, at the printer's own sharpness, unless something
                     // in it is see-through, which printers cannot do.
-                    if (request.Flag("picture") || FPDFPage_HasTransparency(page) != 0
+                    if (request.Flag("picture") || item.Flag("picture") || FPDFPage_HasTransparency(page) != 0
                         || FPDF_RenderPage(dc, page, place.X, place.Y, place.Width, place.Height, 0, flags) == 0)
-                        DrawAsPicture(dc, sheet, page, place, flags);
+                        DrawAsPicture(dc, sheet, page, place, flags, dpi);
                     FPDF_ClosePage(page);
                 }
                 Check(Native.EndPage(dc));
@@ -604,9 +618,7 @@ static class Job
     static Settings For(string name, Settings settings, Request page)
     {
         Settings one = settings.Copy();
-        if (page.Has("paper")) one.Paper = page.Int("paper", 0);
-        one.Landscape = page.Flag("landscape");
-        if (page.Has("bin")) one.Bin = page.Int("bin", 0);
+        one.Take(page);
         // The driver brings its own part of the settings into line.
         return Printers.Ask(name, one, IntPtr.Zero, false);
     }

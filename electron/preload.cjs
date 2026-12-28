@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld('desktop', {
   certificateChain: call('certificate-chain'),
   certificateTrust: call('certificate-trust'),
   signWithCertificate: call('sign-with-certificate'),
+  installedPrinters: ipcRenderer.sendSync('can-use-printers'),
+  printers: call('printers'),
+  printer: call('printer'),
+  printerProperties: call('printer-properties'),
+  printJob: call('print-job'),
+  cancelPrint: () => ipcRenderer.send('print-cancel'),
+  onPrintProgress: (handler) =>
+    ipcRenderer.on('print-progress', (_event, page) => handler(page)),
   print: async () => {
     const { error } = await ipcRenderer.invoke('print');
     if (error) throw new Error(error.message);
