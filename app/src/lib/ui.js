@@ -187,6 +187,25 @@ const icons = {
   PanelTopBottomDashed,
   Volume2,
 };
+/** Line icons that stand for a command, coloured as the drawn ones; chevrons, crosses and the like
+    keep the colour of the text. */
+const COMMAND_LINE_ICONS = new Set([
+  'History',
+  'House',
+  'Info',
+  'Keyboard',
+  'Monitor',
+  'Moon',
+  'MoveHorizontal',
+  'PanelLeft',
+  'PanelRight',
+  'Plus',
+  'Search',
+  'Settings2',
+  'Sun',
+  'ZoomIn',
+  'ZoomOut',
+]);
 /**
  * An icon for `name`: the drawn glass icon when the name is a command or tool that has one
  * (lib/glass-icons.js), otherwise the Lucide line icon. Interface glyphs (chevrons, close, arrows,
@@ -204,6 +223,7 @@ export function icon(name, size = 18, { plain = false } = {}) {
     'stroke-width': 1.7,
     'aria-hidden': 'true',
     focusable: 'false',
+    ...(COMMAND_LINE_ICONS.has(name) && { class: 'command-line-icon' }),
   });
 }
 const APPLE = /Mac|iPhone|iPad|iPod/.test(

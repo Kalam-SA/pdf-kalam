@@ -8,11 +8,13 @@
   --muted: #62615c;
   --border: #deddd7;
   --strong: #c4c3bd;
-  /* Warm red from icon.png, with a lighter accent for dark surfaces. */
-  --brand: #bf3f3f;
+  /* Grupo Kalam's orange. It is too light for white text on it, or for small text in it on white:
+     --accent-ink is the text on a filled button and --accent-text the accent as a text colour. */
+  --brand: #e86725;
   --accent: var(--brand);
-  --accent-ink: #fff;
-  --wash: #fbeeee;
+  --accent-ink: #151515;
+  --accent-text: #a8410f;
+  --wash: #fdeee6;
   --danger: #b92323;
   --scrim: #0007;
   /* The phone's notch and corner insets (viewport-fit=cover); zero on other screens. */
@@ -40,9 +42,8 @@
     --muted: #aaa99f;
     --border: #333330;
     --strong: #555550;
-    --accent: #ef9290;
-    --accent-ink: #101010;
-    --wash: #3b2222;
+    --accent-text: #f08a55;
+    --wash: #3a2418;
     --danger: #ff9090;
     --scrim: #000a;
   }
@@ -57,9 +58,8 @@
   --muted: #aaa99f;
   --border: #333330;
   --strong: #555550;
-  --accent: #ef9290;
-  --accent-ink: #101010;
-  --wash: #3b2222;
+  --accent-text: #f08a55;
+  --wash: #3a2418;
   --danger: #ff9090;
   --scrim: #000a;
 }
@@ -115,7 +115,7 @@ button {
   background: none;
 }
 a {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 button:focus-visible,
 a:focus-visible,
@@ -394,7 +394,7 @@ puter-user-menu::part(apps-panel) {
   height: 56px;
   background: var(--wash);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
   display: grid;
   place-items: center;
   border-radius: 10px;
@@ -411,7 +411,7 @@ puter-user-menu::part(apps-panel) {
   font-size: 13px;
 }
 .open-card .card-cta {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 550;
   font-size: 12px;
   display: flex;
@@ -540,7 +540,7 @@ puter-user-menu::part(apps-panel) {
   text-align: left;
 }
 .file-open svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .file-open span {
   overflow: hidden;
@@ -581,7 +581,7 @@ puter-user-menu::part(apps-panel) {
   display: grid;
   place-items: center;
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 2px dashed var(--accent);
   border-radius: 14px;
   z-index: 90;
@@ -726,7 +726,7 @@ puter-user-menu::part(apps-panel) {
   color: inherit;
 }
 .menu-item.checked .menu-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .menu-label {
   flex: 1;
@@ -784,7 +784,7 @@ puter-user-menu::part(apps-panel) {
   text-align: left;
 }
 .document-name:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .status-row {
   display: flex;
@@ -924,7 +924,7 @@ puter-user-menu::part(apps-panel) {
 }
 .tool-btn[aria-pressed='true'] {
   background: var(--wash);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .toolbar-end {
   margin-left: auto;
@@ -1002,7 +1002,7 @@ puter-user-menu::part(apps-panel) {
 }
 .tool-options .style-toggle[aria-pressed='true'],
 .tool-options .style-toggle[aria-pressed='mixed'] {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--wash);
 }
 .tool-options .text-btn {
@@ -1232,7 +1232,7 @@ puter-user-menu::part(apps-panel) {
   color: var(--ink);
 }
 .sidebar-tab[aria-selected='true'] {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--wash);
 }
 .tab-count {
@@ -1350,7 +1350,7 @@ puter-user-menu::part(apps-panel) {
 }
 .outline-item[aria-current='page'] {
   background: var(--wash);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .outline-item.bold {
   font-weight: 600;
@@ -1404,7 +1404,7 @@ puter-user-menu::part(apps-panel) {
 .thumbnail[aria-current='page'] {
   border-color: var(--accent);
   background: var(--wash);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .thumbnail:hover {
   background: var(--surface-2);
@@ -2233,7 +2233,7 @@ dialog.signature-dialog {
   background: var(--surface-2);
 }
 .signature-tab[aria-selected='true'] {
-  color: var(--accent);
+  color: var(--accent-text);
   border-bottom-color: var(--accent);
 }
 .signature-panel {
@@ -2343,7 +2343,6 @@ dialog.signature-dialog {
   --muted: #62615c;
   --surface-2: #f2f1ee;
   --strong: #c4c3bd;
-  --accent: #bf3f3f;
   position: absolute;
   top: 2px;
   right: 2px;

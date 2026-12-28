@@ -4,7 +4,8 @@
  * system palette, drawn on a 20-unit grid with strokes that do not scale. They are original
  * drawings. The builders below and every icon the two apps share are copied verbatim from the
  * Spreadsheet's set, so a shared command looks the same in both; only the PDF's own tools are new.
- * Colours come from the --ico-* tokens and the #ico-g-* gradients (glass-icons.css, index.html).
+ * PDF Kalam draws them all in one colour, flat: glass-icons.css gives every accent class below the
+ * same hue, so the classes now only tell lines, solids, soft fills and paper apart.
  *
  * Classes: o outline, of outline on paper, s solid ink, and per accent x ∈ {b, g, r, y, n, p}:
  * x stroke only, xf soft fill with stroke, xs solid fill, xw soft fill without stroke.

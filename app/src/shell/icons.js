@@ -1,7 +1,6 @@
 /**
- * Original two-tone tool icons. Each glyph is drawn on a 24-unit grid: the outline uses the
- * current text color and one accent shape takes the tool's own color, so the tool list reads
- * as a set of colored tools without borrowing anyone's artwork.
+ * Original tool icons. Each glyph is drawn on a 24-unit grid: an outline and
+ * one accent shape, both in the icon color (--ico-mono, glass-icons.css).
  */
 import { glassIcon } from '../lib/glass-icons.js';
 
@@ -135,56 +134,11 @@ const GLYPHS = {
   ],
 };
 
-/** Accent colors, chosen for contrast on white and on the dark theme's panels. */
-export const TOOL_COLORS = {
-  export: '#d43f8d',
-  edit: '#e0457b',
-  create: '#dc3c3c',
-  combine: '#7a5af5',
-  organize: '#2d9d5c',
-  comment: '#e6a10a',
-  'fill-sign': '#7a5af5',
-  certificate: '#2f7bd9',
-  ocr: '#2d9d5c',
-  protect: '#5a62e6',
-  redact: '#dc3c3c',
-  compress: '#dc3c3c',
-  form: '#8e4fd6',
-  compare: '#2f7bd9',
-  accessibility: '#2f7bd9',
-  stamp: '#e6a10a',
-  watermark: '#2f9cc7',
-  'header-footer': '#e0457b',
-  bates: '#5a62e6',
-  'page-numbers': '#5a62e6',
-  background: '#2d9d5c',
-  batch: '#e07a1f',
-  standards: '#2d9d5c',
-  print: '#5f6b7a',
-  split: '#2d9d5c',
-  'insert-pages': '#2d9d5c',
-  extract: '#2d9d5c',
-  rotate: '#2d9d5c',
-  crop: '#e0457b',
-  link: '#2f7bd9',
-  'add-text': '#e0457b',
-  'add-image': '#e0457b',
-  measure: '#e07a1f',
-  flatten: '#5f6b7a',
-  'read-aloud': '#2f7bd9',
-  attachments: '#5f6b7a',
-  layers: '#5f6b7a',
-  signatures: '#7a5af5',
-  'document-properties': '#5f6b7a',
-  'all-tools': '#dc3c3c',
-  convert: '#d43f8d',
-};
-
 export const hasToolIcon = (name) => name in GLYPHS;
 
-/** An inline SVG for a tool. `color: false` draws the accent in the text color too. */
+/** An inline SVG for a tool. `color: false` draws it in the text color. */
 export function toolIcon(name, size = 20, { color = true } = {}) {
-  // Tools drawn in the glass set (lib/glass-icons.js) use that drawing; the two-tone glyphs
+  // Tools drawn in the glass set (lib/glass-icons.js) use that drawing; the glyphs
   // below remain for any other name, and for a monochrome request.
   const glass = color && glassIcon(name, size);
   if (glass) {
@@ -199,11 +153,11 @@ export function toolIcon(name, size = 20, { color = true } = {}) {
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   svg.setAttribute('class', 'tool-icon');
-  const tint = color ? TOOL_COLORS[name] || 'currentColor' : 'currentColor';
+  const tint = color ? 'var(--ico-mono)' : 'currentColor';
   const line = document.createElementNS(NS, 'path');
   line.setAttribute('d', outline);
   line.setAttribute('fill', 'none');
-  line.setAttribute('stroke', 'currentColor');
+  line.setAttribute('stroke', tint);
   line.setAttribute('stroke-width', '1.5');
   line.setAttribute('stroke-linejoin', 'round');
   line.setAttribute('stroke-linecap', 'round');

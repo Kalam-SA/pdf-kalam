@@ -78,7 +78,7 @@
   display: none;
 }
 .a11y-category > summary:focus-visible {
-  outline: 2px solid var(--select, var(--accent));
+  outline: 2px solid var(--select);
   outline-offset: -2px;
   border-radius: 4px;
 }
@@ -177,7 +177,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--select, var(--accent));
+  color: var(--accent-text);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;

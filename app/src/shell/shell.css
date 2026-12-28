@@ -8,9 +8,9 @@
   --chrome: #f3f3f3;
   --chrome-line: #e1e1e1;
   --doc-bg: #eaeaea;
-  --select: #1473e6;
-  --select-ink: #fff;
-  --select-wash: #e5f0fd;
+  --select: var(--brand);
+  --select-ink: var(--accent-ink);
+  --select-wash: var(--wash);
   --rail-active: #2c2c2c;
   --rail-active-ink: #fff;
   --float-shadow: 0 1px 4px #0000001f, 0 0 0 1px #00000014;
@@ -21,9 +21,6 @@
     --chrome: #1d1d1d;
     --chrome-line: #3a3a3a;
     --doc-bg: #2f2f2f;
-    --select: #4b9cf5;
-    --select-ink: #0b0b0b;
-    --select-wash: #1d3047;
     --rail-active: #e8e8e8;
     --rail-active-ink: #111;
     --float-shadow: 0 1px 4px #0008, 0 0 0 1px #ffffff1c;
@@ -34,9 +31,6 @@
   --chrome: #1d1d1d;
   --chrome-line: #3a3a3a;
   --doc-bg: #2f2f2f;
-  --select: #4b9cf5;
-  --select-ink: #0b0b0b;
-  --select-wash: #1d3047;
   --rail-active: #e8e8e8;
   --rail-active-ink: #111;
   --float-shadow: 0 1px 4px #0008, 0 0 0 1px #ffffff1c;
@@ -458,7 +452,7 @@
   margin: 6px 10px;
   padding: 2px 0;
   font-size: 13px;
-  color: var(--select);
+  color: var(--accent-text);
 }
 .tools-more:hover {
   text-decoration: underline;
@@ -1575,7 +1569,7 @@
 }
 .signature-details summary {
   cursor: pointer;
-  color: var(--select);
+  color: var(--accent-text);
 }
 .signature-details dl {
   display: grid;
@@ -1748,14 +1742,8 @@
   max-width: 260px;
 }
 
-/* Editing on the page uses the selection blue of desktop editors; the app's red stays its
-   brand color elsewhere. */
-.editor .workspace,
-.editor .organize-view {
-  --brand: var(--select);
-}
 /* While editing text, every editable block shows a faint outline, as in a desktop editor's
-   Edit mode; hovering one turns it blue. */
+   Edit mode; hovering one turns it orange. */
 .editor[data-tool='text'] .text-target {
   border-color: color-mix(in srgb, var(--muted) 45%, transparent);
 }
@@ -1835,7 +1823,7 @@
   white-space: nowrap;
   font-size: 10px;
   line-height: 1;
-  color: #0b3a75;
+  color: #7a2f0b;
   pointer-events: none;
 }
 .designer-field.type-checkbox .designer-name,

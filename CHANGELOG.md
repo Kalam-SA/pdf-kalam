@@ -2,6 +2,13 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.6.1 (28 de diciembre de 2026)
+
+- Todos los iconos en un solo color, el naranja de Grupo Kalam (#E86725).
+- Botones, bordes y selecciones pasan del rojo y el azul a ese naranja. El rojo queda para errores,
+  avisos y acciones que borran.
+- Pantalla de carga nueva: fondo gris (#4A4B4C), esquinas redondeadas y textos en Century Gothic.
+
 ## 0.6.0 (28 de diciembre de 2026)
 
 - Ventana de impresión propia, sin el diálogo de Windows: impresora, papel, bandeja, copias, doble

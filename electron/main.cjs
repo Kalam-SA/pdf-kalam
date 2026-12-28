@@ -83,7 +83,10 @@ function openSplash() {
     resizable: false,
     center: true,
     title: APP,
-    backgroundColor: '#ffffff',
+    // The page draws the rounded corners, so they are the same in Windows 10 and 11.
+    transparent: true,
+    roundedCorners: false,
+    hasShadow: false,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
   splash.on('closed', () => (splash = null));
