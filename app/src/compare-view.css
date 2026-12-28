@@ -5,7 +5,8 @@
   --cmp-replace: #e3a008;
   --cmp-format: #c98500;
   --cmp-image: #7a5cd6;
-  --cmp-page: var(--select);
+  /* Not the accent: beside the changed and reformatted marks it would read as one of them. */
+  --cmp-page: #1473e6;
   position: absolute;
   inset: 0;
   z-index: 11;
@@ -339,7 +340,7 @@
   border-radius: 10px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--select-ink);
+  color: #fff;
   background: var(--cmp-page);
 }
 

@@ -286,7 +286,7 @@ test('the browser theme color stays the brand color in every appearance', async 
     page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(),
     );
-  await expect(meta).toHaveAttribute('content', '#bf3f3f');
+  await expect(meta).toHaveAttribute('content', '#e86725');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const select = page.getByLabel('Appearance');
   for (const theme of ['light', 'dark', 'system']) {
@@ -296,7 +296,7 @@ test('the browser theme color stays the brand color in every appearance', async 
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(meta).toHaveAttribute('content', await brand());
   await page.reload();
-  await expect(meta).toHaveAttribute('content', '#bf3f3f');
+  await expect(meta).toHaveAttribute('content', '#e86725');
 });
 
 test.describe('dark appearance', () => {
@@ -377,10 +377,10 @@ test('keyboard focus rings stay visible inside clipped page targets', async ({ p
   const context = canvas.getContext('2d');
   context.drawImage(image, 0, 0);
   const [r, g, b] = context.getImageData(Math.floor(image.width / 2), 1, 1, 1).data;
-  // The ring is the selection blue used for everything selected on the page (#1473e6).
-  expect(r).toBeLessThan(80);
+  // The ring is the accent used for everything selected on the page (#e86725).
+  expect(r).toBeGreaterThan(180);
   expect(g).toBeGreaterThan(80);
-  expect(b).toBeGreaterThan(180);
+  expect(b).toBeLessThan(80);
 });
 
 test('the editor fills the viewport without a stray scrollbar', async ({ page }) => {
