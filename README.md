@@ -77,7 +77,7 @@ archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
 | `printer/` | El programa que imprime (C#) |
 | `tests/` | Prueba de la app de escritorio completa |
 
-El programa de firma se compila con el compilador de C# que trae Windows o, en Linux, con `mono-mcs`.
+El programa de firma se compila con el compilador de C# que trae Windows o, en Linux, con `mono-mcs` (el de impresión pide además `libmono-system-web-extensions4.0-cil`).
 
 No van al repositorio: `node_modules/`, `app/dist/`, `release/` (el `.exe` se publica como
 *release* de GitHub), los ajustes locales (`PDF_KALAM-datos/`) y la carpeta `privado/`, pensada
