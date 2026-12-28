@@ -1,3 +1,23 @@
+# Dependencias y resultados de compilar: se regeneran
 node_modules/
 release/
 app/dist/
+app/test-results/
+app/playwright-report/
+
+# El .exe se publica como release, no como archivo del repo
+*.exe
+
+# Datos locales del programa y material de trabajo: nunca al repo
+PDF_KALAM-datos/
+privado/
+.env*
+*.p12
+*.pfx
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

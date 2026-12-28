@@ -22,3 +22,19 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
     npm run dist       # genera el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.
+
+## Organización
+
+| Carpeta | Contenido |
+| --- | --- |
+| `app/` | El editor (código de Puter modificado), con sus pruebas y documentación originales |
+| `electron/` | El programa de escritorio |
+| `build/` | Iconos del ejecutable |
+| `tests/` | Prueba de la app de escritorio completa |
+
+No van al repositorio: `node_modules/`, `app/dist/`, `release/` (el `.exe` se publica como
+*release* de GitHub), los ajustes locales (`PDF_KALAM-datos/`) y la carpeta `privado/`, pensada
+para los PDF reales de prueba, que pueden ser confidenciales.
+
+`app/README.md` y `app/docs/` describen la versión original; lo que dicen de la nube de Puter no
+se aplica aquí. Las pruebas de `app/tests/e2e/` tampoco se han adaptado: usan una nube simulada.
