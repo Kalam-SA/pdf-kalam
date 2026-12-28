@@ -30,6 +30,11 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
 - Al validar una firma se pregunta a Windows si confía en quien emitió el certificado; el original
   no reconocía a ninguna autoridad. Para completar la cadena, Windows puede consultar por internet
   a la autoridad emisora. No se comprueba si el certificado está revocado.
+- Impresión propia (`app/src/print-dialog.js` y `app/src/core/print-layout.js`), a través de
+  `PDF_KALAM-impresion.exe` (código en `printer/`), que habla con el controlador de cada impresora
+  y dibuja las páginas con [PDFium](https://pdfium.googlesource.com/pdfium/) (Apache-2.0 y BSD).
+  `scripts/printer.mjs` lo compila y descarga PDFium de NuGet, siempre la misma versión.
+  `tests/windows-printing.mjs` lo prueba en un Windows de verdad con GitHub Actions.
 - Varios PDF en pestañas de una misma ventana, cada una con su propio editor (`electron/tabs.cjs`,
   `app/src/tabs.js`). Un PDF abierto desde el Explorador va a la ventana que ya está abierta. Con el
   botón derecho, una pestaña se pasa a una ventana nueva.
@@ -51,6 +56,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/smoke.mjs   # recorre la app de escritorio
     node tests/spanish.mjs # español, OCR y firma con certificados ficticios (necesita openssl)
     node tests/windows-certificates.mjs # firma con certificados del almacén (en Linux, con mono)
+    node tests/printing.mjs # ventana de impresión, con impresoras simuladas
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     npm run dist       # genera el .exe portable y el .zip en release/
 
@@ -68,6 +74,7 @@ archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
 | `electron/` | El programa de escritorio |
 | `signer/` | El programa que firma con los certificados de Windows (C#) |
 | `build/` | Iconos del ejecutable e imagen de carga |
+| `printer/` | El programa que imprime (C#) |
 | `tests/` | Prueba de la app de escritorio completa |
 
 El programa de firma se compila con el compilador de C# que trae Windows o, en Linux, con `mono-mcs`.
