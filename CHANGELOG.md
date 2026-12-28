@@ -2,6 +2,16 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.6.0 (28 de diciembre de 2026)
+
+- Ventana de impresión propia, sin el diálogo de Windows: impresora, papel, bandeja, copias, doble
+  cara, orientación, blanco y negro y vista previa de cada hoja con sus medidas.
+- Los planos se imprimen a escala: tamaño real, ajustar o el porcentaje que se elija. Un A1 en A3
+  sale justo al 50 %. Avisa si algo se va a cortar o cae en el margen al que no llega la impresora.
+- «Cada página en el papel de su tamaño», para los PDF que mezclan A4 y A3.
+- «Propiedades» abre la configuración del controlador de cada impresora instalada.
+- Se imprime con líneas y letras, no con una imagen de cada página: los planos salen más nítidos.
+
 ## 0.5.0 (28 de diciembre de 2026)
 
 - En los PDF hechos con «Microsoft Print to PDF», cada columna de una fila se edita por separado.
