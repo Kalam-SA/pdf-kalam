@@ -5,6 +5,7 @@ import { loadPdfDocument, savePdf } from './core/version.js';
 import { findMatches, indexPageText, searchQuery } from './core/search.js';
 import { inspectText, matrix, textColor } from './core/text-edit.js';
 import { groupTextRuns, replaceTextGroup } from './core/text-group.js';
+import { isRightAligned, rightAlignedOffset } from './core/right-align.js';
 import { draftText, needsDraftText, textLineInput } from './text-line-input.js';
 import { groupTextParagraphs } from './core/text-paragraph.js';
 import { readingOrder, reorderSegments, reorderText } from './core/bidi.js';
@@ -6187,6 +6188,14 @@ export function createEditor({
       refitPage();
       return;
     }
+    // An amount in a right-aligned column keeps its right edge as it gets longer or shorter.
+    const keepEnd =
+      edit.run &&
+      !flow &&
+      value.trim() &&
+      !value.includes('\n') &&
+      (value !== edit.run.text || edit.size !== edit.run.state.size || !!fontStyle) &&
+      isRightAligned(edit.run, textRuns);
     textEdit = null;
     // Keep the draft and its erased-source background over the old page until the
     // replacement is painted. Removing them first briefly resurrected the old words.
@@ -6198,8 +6207,17 @@ export function createEditor({
     edit.previewController = null;
     try {
       await mutate(
-        (doc) =>
-          edit.run
+        async (doc) => {
+          let { offset } = edit;
+          if (keepEnd) {
+            const shift = await rightAlignedOffset(doc, edit.run, value, {
+              size: edit.size,
+              segments,
+              fontStyle,
+            });
+            offset = offset.map((n, i) => n + shift[i]);
+          }
+          return edit.run
             ? replaceTextGroup(doc, edit.page, edit.run, value, {
                 segments,
                 lineOffsets,
@@ -6215,7 +6233,7 @@ export function createEditor({
                   : undefined,
                 size: edit.size,
                 hex: edit.hex,
-                offset: edit.offset,
+                offset,
                 fontStyle,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
@@ -6229,7 +6247,8 @@ export function createEditor({
                 variant: textVariant(edit.bold, edit.italic),
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
-              }),
+              });
+        },
         null,
         'edit',
         { retainScale: properties.switching },

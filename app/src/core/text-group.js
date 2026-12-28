@@ -191,7 +191,7 @@ function occurrence(doc, index, run, range = null) {
   }
   return { ...run, source: source.slice(run.start, run.end), path, resources };
 }
-function advance(run, text, size, font, encoded) {
+export function advance(run, text, size, font, encoded) {
   const factor = size / run.state.size;
   if (font) {
     text = assertSupportedText(font, text);
