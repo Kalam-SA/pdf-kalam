@@ -1074,8 +1074,8 @@ it('keeps a paragraph whole across a line that ends in a hyphenated word', async
       blocks.map((b) => b.text.slice(0, 20)),
       hyphen,
     ).toEqual(['This first line of t']);
-    // The word is edited whole: no space opens inside it where the line broke.
-    expect(blocks[0].text, hyphen).toContain('a short exam-ple of');
+    // PDF Kalam: the word is edited whole, without the hyphen that cut it where the line broke.
+    expect(blocks[0].text, hyphen).toContain('a short example of');
   }
 });
 

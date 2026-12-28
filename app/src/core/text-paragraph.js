@@ -281,9 +281,12 @@ export function groupTextParagraphs(lines) {
     data.upper = Math.min(data.upper, reach(previous) + height(previous) * 0.28 + wordWidth(line));
     const offset = paragraph.parts.length;
     const last = paragraph.segments.at(-1);
-    // A word hyphenated where the line broke goes on after its hyphen, with no space inside it.
+    // A word cut where the line broke is whole again in the text to edit: once the lines are
+    // rewritten, its hyphen would be left inside it. A hyphen before a capital is the word's own.
     last.text = last.text.trimEnd();
     if (!/\p{L}[-\u00ad\u2010]$/u.test(paragraph.text.trimEnd())) last.text += ' ';
+    else if (/\p{Ll}[-\u00ad\u2010]$/u.test(paragraph.text.trimEnd()) && /^\s*\p{Ll}/u.test(line.text))
+      last.text = last.text.slice(0, -1);
     // A paragraph boundary is ordinary editable whitespace, not an explicit hard line break.
     delete last.gap;
     const next = (line.segments || [{ text: line.text, part: 0 }]).map((s) => ({
