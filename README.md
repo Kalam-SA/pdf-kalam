@@ -8,6 +8,8 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 
 ## Cambios respecto al original (diciembre de 2026)
 
+Lo que cambia en cada versión está en `CHANGELOG.md`.
+
 - `electron/`: programa de escritorio (ventanas, diálogos, archivos del disco, impresión).
 - `app/src/desktop.js`: sustituye la nube de Puter por archivos locales.
 - `app/`: sin cuentas, sin SDK de Puter y sin analítica web; Guardar, Guardar como y Recientes
@@ -18,6 +20,8 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 - Reconocimiento de texto en español e inglés.
 - El texto nuevo y el reconocido conservan todas sus letras al buscar y copiar («Año» se leía «Añ»).
 - Los importes alineados a la derecha conservan su borde al editarlos.
+- Las tablas y los párrafos de los PDF hechos con «Microsoft Print to PDF» se editan por columnas y
+  por párrafos enteros (`app/src/core/text-layout.js`).
 - Los nombres largos de los certificados se escriben en varias líneas en la firma.
 - Firma con los certificados instalados en Windows, sin leer ni exportar su clave privada: la firma
   la hace Windows o el programa que custodia la clave (una tarjeta, Redtrust…). Se encarga
