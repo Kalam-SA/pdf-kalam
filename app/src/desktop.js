@@ -3,7 +3,10 @@
  * this provides the few SDK calls it makes on top of the local disk instead, through the bridge
  * in electron/preload.cjs. There is no account and no network.
  */
+import { language } from './i18n/index.js';
+
 const { desktop } = globalThis;
+document.documentElement.lang = language;
 
 /** The code the editor already passes over quietly: the person closed a dialog, nothing failed. */
 function cancelled() {

@@ -12,6 +12,15 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 - `app/src/desktop.js`: sustituye la nube de Puter por archivos locales.
 - `app/`: sin cuentas, sin SDK de Puter y sin analítica web; Guardar, Guardar como y Recientes
   trabajan con el disco; la descarga pasa a ser el diálogo de guardar del sistema.
+- Interfaz en español por defecto, o en inglés (Ajustes, Idioma). Los textos siguen en inglés en el
+  código; al compilar, `app/scripts/i18n.mjs` los enlaza con `app/src/i18n/es.json`. Para corregir
+  una traducción basta con cambiar ese archivo.
+- Reconocimiento de texto en español e inglés.
+- El texto nuevo y el reconocido conservan todas sus letras al buscar y copiar («Año» se leía «Añ»).
+- Los importes alineados a la derecha conservan su borde al editarlos.
+- Los nombres largos de los certificados se escriben en varias líneas en la firma.
+- Pantalla de carga (`electron/splash/`). Con un `logo.png` en esa carpeta muestra el logotipo;
+  después hay que ejecutar `npm run splash` para rehacer `build/splash.bmp`.
 
 ## Uso
 
@@ -19,6 +28,7 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
     npm start          # abre la app
     npm test           # pruebas del editor
     node tests/smoke.mjs   # recorre la app de escritorio
+    node tests/spanish.mjs # español, OCR y firma con certificados ficticios (necesita openssl)
     npm run dist       # genera el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.
@@ -29,7 +39,7 @@ Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al pr
 | --- | --- |
 | `app/` | El editor (código de Puter modificado), con sus pruebas y documentación originales |
 | `electron/` | El programa de escritorio |
-| `build/` | Iconos del ejecutable |
+| `build/` | Iconos del ejecutable e imagen de carga |
 | `tests/` | Prueba de la app de escritorio completa |
 
 No van al repositorio: `node_modules/`, `app/dist/`, `release/` (el `.exe` se publica como

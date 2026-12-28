@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
 
 contextBridge.exposeInMainWorld('desktop', {
+  language: ipcRenderer.sendSync('language'),
+  setLanguage: call('set-language'),
   open: call('open'),
   read: call('read'),
   stat: call('stat'),

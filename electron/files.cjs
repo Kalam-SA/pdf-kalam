@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
+const { t } = require('./messages.cjs');
 
 /** The editor splits paths on "/", which Windows accepts everywhere as well. */
 const forUi = (file) => (process.platform === 'win32' ? file.replace(/\\/g, '/') : file);
@@ -20,7 +21,7 @@ const REASONS = {
 };
 function describe(error) {
   const code = error.code === 'ENOSPC' ? 'storage_limit_reached' : error.code;
-  return { code, message: REASONS[error.code] || error.message };
+  return { code, message: REASONS[error.code] ? t(REASONS[error.code]) : error.message };
 }
 const fail = (message, code) => Object.assign(new Error(message), { code });
 
@@ -36,7 +37,7 @@ class Files {
   }
   check(file) {
     if (typeof file !== 'string' || !this.allowed.has(keyOf(file)))
-      throw fail('Open this file first.', 'EACCES');
+      throw fail(t('Open this file first.'), 'EACCES');
     return path.resolve(file);
   }
   async item(file) {
@@ -105,7 +106,7 @@ class Files {
   async rename(file, name) {
     const full = this.check(file);
     if (typeof name !== 'string' || !name || path.basename(name) !== name || /[\\/:]/.test(name))
-      throw fail('This name could not be used.', 'EINVAL');
+      throw fail(t('This name could not be used.'), 'EINVAL');
     const next = path.join(path.dirname(full), name);
     // A change of case alone names the same file on Windows.
     if (keyOf(next) !== keyOf(full)) {
@@ -113,7 +114,7 @@ class Files {
         () => true,
         () => false,
       );
-      if (taken) throw fail(`${name} already exists in this folder.`, 'EEXIST');
+      if (taken) throw fail(t('{0} already exists in this folder.', name), 'EEXIST');
     }
     await fs.rename(full, next);
     this.allow(next);

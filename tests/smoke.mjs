@@ -19,8 +19,14 @@ for (let i = 1; i <= 3; i++)
   source.addPage([595, 842]).drawText(`Presupuesto de prueba, hoja ${i}`, { x: 60, y: 760, size: 24, font });
 fs.writeFileSync(file, await source.save());
 
-const args = [root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])];
-const env = { ...process.env, PDF_KALAM_DATA: path.join(work, 'datos') };
+const args = [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])];
+// The checks below read the English texts; tests/spanish.mjs covers the Spanish ones.
+const env = {
+  ...process.env,
+  PDF_KALAM_DATA: path.join(work, 'datos'),
+  PDF_KALAM_LANGUAGE: 'en',
+  PDF_KALAM_SPLASH: '0',
+};
 const launch = async (...extra) => {
   const app = await _electron.launch({
     executablePath: createRequire(path.join(root, 'package.json'))('electron'),

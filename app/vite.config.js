@@ -2,9 +2,11 @@ import { defineConfig } from 'vite';
 import { cpSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { translateInterface } from './scripts/i18n.mjs';
+import spanish from './src/i18n/es.json' with { type: 'json' };
 let workerDevelopmentUrl;
 // On-device OCR (src/ocr-engine.js) loads tesseract.js's worker, its WebAssembly core and the
-// English model from ocr/ beside the app, never from a CDN. Only the LSTM cores are needed (the
+// Spanish and English models from ocr/ beside the app, never from a CDN. Only the LSTM cores are needed (the
 // engine runs LSTM-only); the worker picks one by the browser's SIMD support. The model is
 // tessdata_best_int (integer-quantized "best"), a good balance of size and accuracy.
 const ocrAssets = {
@@ -16,12 +18,15 @@ const ocrAssets = {
   'core/tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
   'lang/eng.traineddata.gz':
     'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  'lang/spa.traineddata.gz':
+    'node_modules/@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz',
   'LICENSE-tesseract.js.md': 'node_modules/tesseract.js/LICENSE.md',
   'LICENSE-tesseract.js-core.txt': 'node_modules/tesseract.js-core/LICENSE',
 };
 export default defineConfig({
   base: './',
   plugins: [
+    translateInterface(spanish),
     {
       // Keep the worker's module export: PDF.js imports WorkerMessageHandler on the main
       // thread when native workers are unavailable. Vite's ?worker bundles drop exports.

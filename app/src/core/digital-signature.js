@@ -339,9 +339,35 @@ const num = (n) => {
 function textLine(face, text, size, x, y) {
   return `BT /Helv ${num(size)} Tf ${num(x)} ${num(y)} Td ${face.metrics().encodeText(text).toString()} Tj ET`;
 }
+/**
+ * The lines broken between words where that lets them be written larger: a certificate's name,
+ * with both surnames and an identity number, was otherwise shrunk until nobody could read it.
+ */
+function wrapped(face, lines, box, maxSize) {
+  const widthOf = (text) => face.metrics().widthOfTextAtSize(text, 1);
+  const fits = (rows) => {
+    const widest = Math.max(...rows.map(widthOf), 0.01);
+    return Math.min(maxSize, box.w / widest, box.h / (rows.length * 1.18));
+  };
+  let best = lines;
+  for (let size = maxSize; size > fits(best); size *= 0.94) {
+    const rows = lines.flatMap((line) => {
+      const out = [''];
+      for (const word of line.split(' ')) {
+        const longer = out.at(-1) ? `${out.at(-1)} ${word}` : word;
+        if (!out.at(-1) || widthOf(longer) * size <= box.w) out[out.length - 1] = longer;
+        else out.push(word);
+      }
+      return out;
+    });
+    if (fits(rows) > fits(best) * 1.05) best = rows;
+  }
+  return best;
+}
 /** Fit lines into a box: one font size for all, top-aligned. */
-function textBlock(face, lines, box, maxSize = 14) {
-  if (!lines.length) return [];
+function textBlock(face, given, box, maxSize = 14) {
+  if (!given.length) return [];
+  const lines = wrapped(face, given, box, maxSize);
   const widest = Math.max(...lines.map((line) => face.metrics().widthOfTextAtSize(line, 1)), 0.01);
   const size = Math.max(2, Math.min(maxSize, box.w / widest, box.h / (lines.length * 1.18)));
   const ops = [];

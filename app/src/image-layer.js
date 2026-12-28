@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 import { el, button, iconButton } from './lib/ui.js';
 import { matrix } from './core/text-edit.js';
 import { pathColorHex } from './core/path-edit.js';
@@ -853,7 +854,7 @@ export function createImageLayer({
     const styles = panel.querySelector('.path-style-controls');
     if (styles) styles.append(rotations);
     else panel.insertBefore(rotations, panel.querySelector('button'));
-    onProperties(properties, title());
+    onProperties(properties, t(title()));
     layout();
     setBusy(busy);
     if (focused && document.activeElement === document.body)

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; style-src 'unsafe-inline'" />
+    <title>PDF Kalam</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body {
+        height: 100vh; padding: 34px 40px 24px; overflow: hidden; user-select: none; cursor: default;
+        display: flex; flex-direction: column; background: #fff; color: #23262b;
+        font: 14px 'Segoe UI', 'Noto Sans', sans-serif; border: 1px solid #d9dce1;
+      }
+      .brand { flex: 1; display: flex; align-items: center; justify-content: center; }
+      #logo { max-width: 340px; max-height: 110px; }
+      /* Stands in for the company's logo until splash/logo.png exists. */
+      #name { font-size: 38px; font-weight: 600; letter-spacing: 0.16em; margin-right: -0.16em; }
+      h1 { font-size: 19px; font-weight: 600; text-align: center; }
+      #loading { text-align: center; color: #5b626c; margin: 4px 0 18px; }
+      footer { border-top: 1px solid #e6e8ec; padding-top: 12px; text-align: center; font-size: 12px; color: #5b626c; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <div class="brand"><img id="logo" src="logo.png" alt="Grupo Kalam" hidden /><span id="name">KALAM</span></div>
+    <h1>PDF Kalam</h1>
+    <p id="loading">Abriendo…</p>
+    <footer>
+      <span id="based">Basado en PDF Editor, de Puter Technologies Inc.</span><br />
+      <span id="license">Software libre con licencia AGPL-3.0</span>
+    </footer>
+    <script src="splash.js"></script>
+  </body>
+</html>

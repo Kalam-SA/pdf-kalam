@@ -1,3 +1,4 @@
+import { counted } from '../i18n/index.js';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 /**
@@ -1032,7 +1033,7 @@ function compareImages(oldImages, newImages) {
 // ---------------------------------------------------------------------------------------------
 // Wording shared by the view and the report
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const plural = counted;
 /** "12 changes: 5 insertions, 4 deletions, 3 replacements" and so on, or "No differences". */
 export function describeSummary(summary) {
   if (!summary.total) return 'No differences found';

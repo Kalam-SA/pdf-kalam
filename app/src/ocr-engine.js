@@ -1,12 +1,14 @@
 /**
  * On-device text recognition with tesseract.js. Everything it loads (the worker script, the
- * WebAssembly core and the English model) is served by this app from `ocr/` next to the page
+ * WebAssembly core and the Spanish and English models) is served by this app from `ocr/` next to the page
  * (see `vite.config.js`), so page images never leave the device and no CDN is contacted.
  *
  * One worker is reused across pages and created on first use; aborting a recognition
  * terminates it, and the next call starts a fresh one.
  */
 
+/** The models beside the app; the tests in Node have the English one alone. */
+const LANGUAGES = typeof document === 'undefined' ? 'eng' : 'spa+eng';
 /** tesseract.js's LSTM-only engine mode, which needs only the smaller `*-lstm` cores. */
 const LSTM_ONLY = 1;
 /** Share of the reported progress spent starting the worker and loading the model. */
@@ -14,7 +16,7 @@ const STARTUP = 0.3;
 
 const abortError = () => new DOMException('Text recognition was canceled.', 'AbortError');
 /**
- * A recognizer that could not start: its worker, core or English model did not load (offline,
+ * A recognizer that could not start: its worker, core or language models did not load (offline,
  * say). tesseract.js says so in a bare string, or not at all ("failed: undefined").
  */
 const startFailure = (cause) =>
@@ -212,7 +214,7 @@ export function createOcrEngine({ base, workerPath, corePath, langPath } = {}) {
       );
   }
 
-  async function run(image, { lang = 'eng', onProgress, signal } = {}) {
+  async function run(image, { lang = LANGUAGES, onProgress, signal } = {}) {
     if (signal?.aborted) throw abortError();
     let reported = 0;
     const report = (value) => {

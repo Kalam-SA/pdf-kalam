@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { waitFor } from '../lib/abort.js';
 import {
   MAX_FILE_SIZE,
@@ -950,6 +951,15 @@ function embedTextFont(doc, file) {
   }
   return font;
 }
+/**
+ * fontkit keeps one glyph per number, made the first time it is asked for. Measuring "ó" makes
+ * its "o" as a nameless part, and every later "o" was then written without its letter: seen on
+ * the page, but lost to search and copy ("Año" read "Añ"). Asked for by letter first, each glyph
+ * keeps its letter.
+ */
+function nameLetters(face) {
+  for (const code of face.characterSet) if (code < 0x2000) face.glyphForCodePoint(code);
+}
 async function embedChecked(doc, fontkit, bytes) {
   doc.registerFontkit(fontkit);
   let embedded;
@@ -958,6 +968,7 @@ async function embedChecked(doc, fontkit, bytes) {
   } catch (error) {
     throw new Error('Could not load the text font. Please retry.', { cause: error });
   }
+  nameLetters(embedded.embedder.font);
   // pdf-lib uses these public methods for page text and form appearances alike.
   // Normalize both so measuring and encoding cannot choose different glyphs.
   const encode = embedded.encodeText.bind(embedded);
@@ -1149,7 +1160,7 @@ export function characterList(chars, conjunction = 'or') {
       : `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`,
   );
   return names.length > 1
-    ? `${names.slice(0, -1).join(', ')} ${conjunction} ${names.at(-1)}`
+    ? `${names.slice(0, -1).join(', ')} ${t(conjunction)} ${names.at(-1)}`
     : names[0];
 }
 /**

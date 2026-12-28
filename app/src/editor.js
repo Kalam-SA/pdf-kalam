@@ -1,5 +1,6 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'virtual:pdf-worker-url';
+import { counted, language, t } from './i18n/index.js';
 import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { loadPdfDocument, savePdf } from './core/version.js';
 import { findMatches, indexPageText, searchQuery } from './core/search.js';
@@ -2245,8 +2246,11 @@ export function createEditor({
     );
     return [...byName, ...byCommand];
   }
+  /** Menu commands are found by the label they show, in the reader's language. */
+  const byLabel = (entries) =>
+    Object.fromEntries(Object.entries(entries).map(([label, words]) => [t(label), words]));
   /** Other words for menu commands, as people ask for them. */
-  const COMMAND_WORDS = {
+  const COMMAND_WORDS = byLabel({
     Download: 'save device copy',
     'Full screen mode': 'fullscreen presentation',
     'Dark page colors': 'dark pages night invert',
@@ -2254,7 +2258,7 @@ export function createEditor({
     'Read to end of document': 'read aloud speak speech listen',
     'Outline panel': 'bookmarks table of contents',
     'Go to page…': 'jump page number',
-  };
+  });
   /**
    * Menu commands every word is found in, for Find text or tools: Download, Full screen or Go
    * to page found nothing there, though the menus have them. The side panel's own panels
@@ -2283,7 +2287,7 @@ export function createEditor({
       panel('attachments', 'Attachments panel', 'Paperclip', 'attached files paperclip'),
       panel('layers', 'Layers panel', 'Layers', 'optional content'),
     ].filter((command) => {
-      if (!command?.onSelect || command.label === 'Find in PDF' || seen.has(command.label))
+      if (!command?.onSelect || command.label === t('Find in PDF') || seen.has(command.label))
         return false;
       seen.add(command.label);
       return found(`${command.label} ${command.words || COMMAND_WORDS[command.label] || ''}`);
@@ -10194,7 +10198,7 @@ export function createEditor({
         null,
       );
       if (!committed || !report || destroyed) return;
-      const count = (n, word) => n && `${n} ${word}${n === 1 ? '' : 's'}`;
+      const count = (n, word) => n && counted(n, word);
       const removed = [
         count(report.text, 'character'),
         count(report.images.removed, 'image'),
@@ -11729,7 +11733,7 @@ export function createEditor({
           )(),
       },
       ...REVIEW_STATES.map((state) =>
-        el('option', { value: state, selected: (entry.state || 'None') === state }, state),
+        el('option', { value: state, selected: (entry.state || 'None') === state }, t(state)),
       ),
     );
     const replyText = el('textarea', {
@@ -12253,7 +12257,7 @@ export function createEditor({
       const { imported, skipped } = result;
       // Counted as the Comments panel shows them: replies and review statuses are not comments
       // of their own.
-      const count = (n, one, many) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
+      const count = (n, one, many) => (n ? [counted(n, one, many)] : []);
       const parts = [
         ...count(result.comments, 'comment', 'comments'),
         ...count(result.replies, 'reply', 'replies'),
@@ -12261,7 +12265,7 @@ export function createEditor({
       ];
       if (!parts.length) parts.push(...count(imported, 'comment', 'comments'));
       const added = imported
-        ? `${new Intl.ListFormat('en').format(parts)} imported.`
+        ? `${new Intl.ListFormat(language).format(parts)} imported.`
         : skipped
           ? 'No comments were imported.'
           : 'There were no new comments to import.';
@@ -13574,7 +13578,7 @@ export function createEditor({
       el(
         'p',
         { class: 'muted' },
-        'Text found in scanned pages becomes selectable and searchable. The pages look the same; recognition runs on this device. Language: English.',
+        'Text found in scanned pages becomes selectable and searchable. The pages look the same; recognition runs on this device. Languages: Spanish and English.',
       ),
       el(
         'label',
@@ -14050,7 +14054,7 @@ export function createEditor({
               `${counts.annotations} ${counts.annotations === 1 ? 'comment' : 'comments'}`,
           ]
             .filter(Boolean)
-            .join(' and ');
+            .join(t(' and '));
         const flattened = describe(done);
         const kept = done.unflattened && describe(done.unflattened);
         toast(

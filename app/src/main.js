@@ -1,3 +1,4 @@
+import { language, t as translate } from './i18n/index.js';
 import './desktop.js';
 import './style.css';
 import './shell/shell.css';
@@ -256,7 +257,7 @@ function settings() {
       el(
         'option',
         { value: t, selected: themeValue() === t },
-        `${t[0].toUpperCase()}${t.slice(1)}`,
+        translate(`${t[0].toUpperCase()}${t.slice(1)}`),
       ),
     ),
   );
@@ -265,6 +266,8 @@ function settings() {
     { class: 'stack' },
     el('label', { for: 'theme-select' }, 'Appearance'),
     select,
+    globalThis.desktop && el('label', { for: 'language-select' }, 'Language'),
+    globalThis.desktop && languageSelect(() => dialog.close()),
     accountSummary,
     button('Keyboard shortcuts', 'Keyboard', () => {
       dialog.close();
@@ -331,6 +334,28 @@ function settings() {
     once: true,
   });
 }
+/** PDF Kalam: the page loads again in the language chosen, once the open PDF is safe. */
+function languageSelect(closeSettings) {
+  return el(
+    'select',
+    {
+      id: 'language-select',
+      class: 'input',
+      onchange: run(async (event) => {
+        const chosen = event.target.value;
+        event.target.value = language;
+        closeSettings();
+        if (chosen === language || !(await canLeave())) return;
+        await globalThis.desktop.setLanguage(chosen);
+        location.reload();
+      }),
+    },
+    ...[
+      ['es', 'Español'],
+      ['en', 'English'],
+    ].map(([value, name]) => el('option', { value, lang: value, selected: value === language }, name)),
+  );
+}
 function shortcuts() {
   // Written as each platform writes them, as the menus show them: ⌘S on a Mac, Ctrl+S elsewhere.
   const keys = (...specs) => specs.map(formatShortcut).join(' / ');
@@ -350,7 +375,7 @@ function shortcuts() {
         ['Select all the text on the page', keys('Mod+A')],
         ['Bold, italic, underline while editing text', `${keys('Mod+B')}, I, U`],
         ['Edit the selected text', 'Enter / F2'],
-        ['Delete the selected text, comment or object', 'Delete'],
+        ['Delete the selected text, comment or object', language === 'es' ? 'Supr' : 'Delete'],
         ['Save the text, note or reply being written', keys('Mod+Enter')],
         ['Cancel the text being edited', 'Esc'],
         ['Find in PDF', keys('Mod+F')],
@@ -404,12 +429,12 @@ function about() {
       el(
         'p',
         { class: 'muted' },
-        'Use Text to click and edit supported existing text, or add text in an empty area. Compatible paragraphs reflow within their column. Marks and images become part of the page. Deleting text is not redaction: use Redact a PDF to remove content for good. Scan & OCR recognizes English text on the device. Password-protected PDFs open with their password and are encrypted again when saved; certificate-secured files are unsupported. Editing a signed PDF invalidates its signatures; sign last.',
+        'Use Text to click and edit supported existing text, or add text in an empty area. Compatible paragraphs reflow within their column. Marks and images become part of the page. Deleting text is not redaction: use Redact a PDF to remove content for good. Scan & OCR recognizes Spanish and English text on the device. Password-protected PDFs open with their password and are encrypted again when saved; certificate-secured files are unsupported. Editing a signed PDF invalidates its signatures; sign last.',
       ),
       el(
         'p',
         { class: 'muted' },
-        'PDF Kalam is a modified version of PDF Editor, Copyright (C) 2026 Puter Technologies Inc. It is free software under the GNU Affero General Public License v3.0, without any warranty. Its source code accompanies the app.',
+        'PDF Kalam is a modified version of PDF Editor, Copyright (C) 2026 Puter Technologies Inc. It is free software under the GNU Affero General Public License v3.0, without any warranty. Its source code is at github.com/Kalam-SA/pdf-kalam.',
       ),
       el('a', { href: './LICENSE.txt', target: '_blank', rel: 'noopener' }, 'License (AGPL-3.0)'),
       el(

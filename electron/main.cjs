@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { Files, describe } = require('./files.cjs');
+const { LANGUAGES, getLanguage, setLanguage, t } = require('./messages.cjs');
 
 const APP = 'PDF Kalam';
 const DIST = path.join(__dirname, '..', 'app', 'dist');
@@ -32,6 +33,20 @@ if (data) {
   app.setPath('userData', data);
   app.setPath('sessionData', path.join(data, 'navegador'));
 }
+
+/* ---------- The language: Spanish unless the person chose another in Settings ---------- */
+const settingsFile = path.join(app.getPath('userData'), 'ajustes.json');
+const readSettings = () => {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile, 'utf8')) || {};
+  } catch {
+    return {}; // None yet, or unreadable: the defaults serve.
+  }
+};
+const chosenLanguage = process.env.PDF_KALAM_LANGUAGE || readSettings().language;
+if (LANGUAGES.includes(chosenLanguage)) setLanguage(chosenLanguage);
+// Dates, numbers, and the few words Chromium shows itself.
+app.commandLine.appendSwitch('lang', getLanguage() === 'es' ? 'es' : 'en-US');
 
 // Nothing here needs the network, so Chromium's own background requests go nowhere either.
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
@@ -67,6 +82,26 @@ async function handOver(state) {
   }
 }
 
+/* ---------- The screen shown while the program loads ---------- */
+let splash = null;
+function openSplash() {
+  splash = new BrowserWindow({
+    width: 520,
+    height: 300,
+    frame: false,
+    resizable: false,
+    center: true,
+    title: APP,
+    backgroundColor: '#ffffff',
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  splash.on('closed', () => (splash = null));
+  splash.loadFile(path.join(__dirname, 'splash', 'splash.html'), { query: { lang: getLanguage() } });
+}
+function closeSplash() {
+  splash?.destroy();
+}
+
 function createWindow(paths = []) {
   const win = new BrowserWindow({
     width: 1360,
@@ -74,6 +109,7 @@ function createWindow(paths = []) {
     minWidth: 480,
     minHeight: 420,
     title: APP,
+    show: false,
     backgroundColor: '#f6f3ef',
     icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {
@@ -87,6 +123,13 @@ function createWindow(paths = []) {
   const { id } = win.webContents;
   const state = { win, pending: paths, ready: false, guarded: false };
   windows.set(id, state);
+  // Shown once the page can be used, so it never appears half drawn; in any case before long.
+  state.show = () => {
+    clearTimeout(late);
+    closeSplash();
+    if (!win.isDestroyed() && !win.isVisible()) win.show();
+  };
+  const late = setTimeout(state.show, 20000);
   // The page asks about unsaved changes and then closes the window itself. A page that has
   // crashed cannot, so the window closes at once.
   win.on('close', (event) => {
@@ -98,15 +141,15 @@ function createWindow(paths = []) {
   win.on('unresponsive', async () => {
     const { response } = await dialog.showMessageBox(win, {
       type: 'warning',
-      message: 'PDF Kalam is not responding.',
-      buttons: ['Wait', 'Close without saving'],
+      message: t('PDF Kalam is not responding.'),
+      buttons: [t('Wait'), t('Close without saving')],
       cancelId: 0,
     });
     if (response === 1 && !win.isDestroyed()) win.destroy();
   });
   win.webContents.on('render-process-gone', (_event, { reason }) => {
     if (reason === 'clean-exit' || win.isDestroyed()) return;
-    dialog.showErrorBox(APP, 'This window stopped working and will be closed.');
+    dialog.showErrorBox(APP, t('This window stopped working and will be closed.'));
     win.destroy();
   });
   win.loadURL(`${ORIGIN}/index.html`);
@@ -144,7 +187,7 @@ answer('stat', (_win, file) => files.stat(file));
 answer('write', (_win, file, bytes) => files.write(file, bytes));
 /** `document`: the open PDF now lives there, so it joins the recent files. */
 answer('save-as', async (win, name, bytes, document) => {
-  const base = path.basename(String(name)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'Untitled.pdf';
+  const base = path.basename(String(name)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || t('Untitled.pdf');
   const extension = path.extname(base).slice(1).toLowerCase();
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     defaultPath: path.join(lastFolder || app.getPath('documents'), base),
@@ -163,6 +206,14 @@ answer('trash', async (_win, file) => {
   await shell.trashItem(full);
   await files.forget(full);
 });
+answer('set-language', (_win, chosen) => {
+  if (!LANGUAGES.includes(chosen)) throw new Error('Refused.');
+  setLanguage(chosen);
+  fs.writeFileSync(settingsFile, JSON.stringify({ ...readSettings(), language: chosen }, null, 1));
+});
+ipcMain.on('language', (event) => {
+  event.returnValue = getLanguage();
+});
 answer('recent', () => files.recent());
 answer('forget', (_win, file) => files.forget(file));
 answer(
@@ -171,7 +222,7 @@ answer(
     new Promise((resolve, reject) => {
       win.webContents.print({ printBackground: true }, (done, reason) => {
         if (done || /cancel/i.test(reason)) resolve();
-        else reject(new Error(`The PDF could not be printed (${reason}).`));
+        else reject(new Error(t('The PDF could not be printed ({0}).', reason)));
       });
     }),
 );
@@ -187,6 +238,7 @@ ipcMain.on('ready', (event) => {
   const state = stateOf(event);
   if (!state) return;
   state.ready = true;
+  state.show();
   handOver(state);
 });
 ipcMain.on('guards-close', (event) => {
@@ -251,9 +303,9 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('context-menu', (_e, { isEditable, selectionText }) => {
     if (!isEditable && !selectionText.trim()) return;
     Menu.buildFromTemplate([
-      ...(isEditable ? [{ role: 'cut' }] : []),
-      { role: 'copy' },
-      ...(isEditable ? [{ role: 'paste' }] : []),
+      ...(isEditable ? [{ role: 'cut', label: t('Cut') }] : []),
+      { role: 'copy', label: t('Copy') },
+      ...(isEditable ? [{ role: 'paste', label: t('Paste') }] : []),
     ]).popup();
   });
 });
@@ -274,6 +326,7 @@ else {
       { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
       (_details, respond) => respond({ cancel: true }),
     );
+    if (process.env.PDF_KALAM_SPLASH !== '0') openSplash();
     createWindow(filesIn(process.argv, process.cwd()));
   });
 }
