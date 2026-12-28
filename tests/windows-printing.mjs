@@ -22,6 +22,35 @@ function ask(action, request, bytes = Buffer.alloc(0)) {
   return answer;
 }
 
+/** Draws a page of a PDF at 10 dots a millimetre, to look at what came out. */
+function look(bytes, index, [width, height]) {
+  const file = path.join(out, 'sheet.ppm');
+  const sheet = [width * 100, height * 100];
+  ask('draw', { length: bytes.length, dpi: 254, output: file, pages: [{ index, sheet, place: [0, 0, ...sheet] }] }, bytes);
+  const picture = fs.readFileSync(file);
+  fs.rmSync(file);
+  const start = picture.indexOf('255\n') + 4;
+  const wide = Math.round(width * 10);
+  return {
+    dot: (x, y) => [...picture.subarray(start + (Math.round(y * 10) * wide + Math.round(x * 10)) * 3).subarray(0, 3)],
+    /** Left, top, right and bottom, in millimetres, of the dots that pass. */
+    extent: (passes) => {
+      const box = [Infinity, Infinity, -1, -1];
+      for (let i = start, dot = 0; i < picture.length; i += 3, dot++) {
+        if (!passes(picture[i], picture[i + 1], picture[i + 2])) continue;
+        const [x, y] = [(dot % wide) / 10, Math.floor(dot / wide) / 10];
+        box[0] = Math.min(box[0], x);
+        box[1] = Math.min(box[1], y);
+        box[2] = Math.max(box[2], x);
+        box[3] = Math.max(box[3], y);
+      }
+      return box;
+    },
+  };
+}
+const near = (found, expected, slack) =>
+  assert.ok(found.every((value, i) => Math.abs(value - expected[i]) <= slack), `${found} is not ${expected}`);
+
 const { printers } = ask('list', {});
 console.log(printers);
 assert.ok(printers.includes(printer));
@@ -61,6 +90,19 @@ for (const [name, extra] of [['lines', {}], ['picture', { picture: true, dpi: 30
   const sizes = printed.getPages().map((page) => Object.values(page.getSize()).map((n) => Math.round(n / mm)));
   console.log(name, fs.statSync(file).size, sizes);
   assert.deepEqual(sizes, [[210, 297], [420, 297], [210, 297]]);
+  const result = fs.readFileSync(file);
+  const [a4, a3, blank] = sizes.map((size, i) => look(result, i, size));
+  // The square: red, or a middle gray, away from the black of the text above it.
+  const red = name === 'gray' ? (r, g, b) => r < 200 && r > 30 && r === g && g === b : (r, g, b) => r > 200 && g < 90 && b < 90;
+  const [square, half] = [a4.extent(red), a3.extent(red)];
+  console.log(name, 'A4', square, 'A1 on A3', half, 'see-through', a3.dot(80, 220), 'blank', blank.extent((r) => r < 250));
+  if (name !== 'gray') {
+    // 100 mm at 30 mm from the left and the bottom; half of that on A3.
+    near(square, [30, 167, 130, 267], 0.5);
+    near(half, [15, 232, 65, 282], 0.5);
+    near(a3.dot(80, 220), [153, 153, 255], 12);
+  } else assert.equal(new Set(a3.dot(80, 220)).size, 1);
+  assert.equal(blank.extent((r) => r < 250)[2], -1);
   step(`pages of two sizes print in one job (${name})`);
 }
 assert.throws(() => ask('describe', { printer: 'No existe' }), /not-found/);
