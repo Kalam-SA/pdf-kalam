@@ -1,4 +1,4 @@
-import { columnJumps, isColumn, splitColumns } from './text-layout.js';
+import { columnJumps, idleClips, isColumn, splitColumns } from './text-layout.js';
 import {
   PDFArray,
   PDFContext,
@@ -640,6 +640,8 @@ function editableLayout(source, decoded, runs) {
     parts.push(glyphs.slice(from));
     pieces.set(run.decoded, parts);
   }
+  for (const clip of idleClips(parseContent(source, { inlineImages: true }), runs))
+    changes.push({ ...clip, text: '' });
   if (!changes.length) return null;
   let out = source;
   for (const { start, end, text } of changes.sort((a, b) => b.start - a.start))

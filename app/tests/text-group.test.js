@@ -886,7 +886,7 @@ it('still splits Word-style chunks at real clips, artifacts, optional content an
     ['transparency', chunk(x, ' world', '/Span <</MCID 1>> BDC /Half gs', 'EMC')],
     [
       'small clip',
-      `${span} q 0 0 200 400 re W* n BT /F 12 Tf 1 0 0 1 ${x} 300 Tm 0 g ( world) Tj ET Q EMC`,
+      `${span} q 0 0 80 400 re W* n BT /F 12 Tf 1 0 0 1 ${x} 300 Tm 0 g ( world) Tj ET Q EMC`,
     ],
   ]) {
     const r = await read((await wordFixture(chunk(40, 'Hello', span, 'EMC') + second)).bytes);
@@ -942,10 +942,11 @@ it('keeps a Word list label apart from its tabbed text and edits operators writt
 it('keeps text drawn inside a clip apart from text after the clip is restored', async () => {
   const { font } = await wordFixture(''),
     x = 40 + font.widthOfTextAtSize('Hello', 12);
+  // PDF Kalam: the clips here cut the word short; one that holds it whole is dropped.
   // A table cell clips "Hello"; " world" follows outside it. One rewrite at "Hello" would draw
   // " world" inside the cell's clip, where it is cut off.
   const clipped = (open = '', close = '') =>
-    `${open} q 40 290 30 20 re W n BT /F 12 Tf 1 0 0 1 40 300 Tm 0 g (Hello) Tj ET Q ${close} `;
+    `${open} q 40 290 20 20 re W n BT /F 12 Tf 1 0 0 1 40 300 Tm 0 g (Hello) Tj ET Q ${close} `;
   for (const [label, source] of [
     ['plain', `${clipped()}BT /F 12 Tf 1 0 0 1 ${x} 300 Tm 0 g ( world) Tj ET`],
     ['Word', clipped('/Span <</MCID 90>> BDC', 'EMC') + wordChunk(x, 300, ' world')],
@@ -995,7 +996,7 @@ it('tells a page-sized clip from a small one when the page box lists its corners
   const doc = await PDFDocument.load(
     (
       await wordFixture(
-        '/Span <</MCID 90>> BDC q 40 290 30 20 re W n BT /F 12 Tf 1 0 0 1 40 300 Tm 0 g (Hello) Tj ET Q EMC ' +
+        '/Span <</MCID 90>> BDC q 40 290 20 20 re W n BT /F 12 Tf 1 0 0 1 40 300 Tm 0 g (Hello) Tj ET Q EMC ' +
           wordChunk(x, 300, ' world'),
       )
     ).bytes,

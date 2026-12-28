@@ -92,3 +92,54 @@ it('keeps words together: jumps used as spaces, justified lines, and leaders', a
   const r = await read(await fixture(`BT /F 10 Tf ${lines.join(' ')} ET`));
   expect(texts(r)).toEqual(['Two words here', 'a wide justified line', 'wide spaces here']);
 });
+
+/** A line as Windows' Print to PDF writes it: clipped to its own box, by itself. */
+const line = (x, y, text, width) =>
+  `q ${x} ${y - 4} m ${x + width} ${y - 4} l ${x + width} ${y + 10} l ${x} ${y + 10} l h W* n
+   0 0 0 rg BT /F 10 Tf 1 0 0 1 ${x} ${y} Tm [(${text})] TJ ET Q `;
+
+it('joins the lines of a paragraph that are each clipped to their own box', async () => {
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  // The hyphen that cuts a word comes in a box of its own, right after the line's.
+  const broken = (y, text) => {
+    const width = font.widthOfTextAtSize(text, 10);
+    return line(40, y, text, width) + line(40 + width, y, '-', 5);
+  };
+  const bytes = await fixture(
+    broken(300, 'Andamio modular formado por plataformas modula') +
+      broken(288, 'res con rodapies, barandillas y red de protec') +
+      line(40, 276, 'cion.', 40),
+  );
+  const r = await read(bytes);
+  expect(texts(r)).toEqual([
+    'Andamio modular formado por plataformas modulares con rodapies, barandillas y red de proteccion.',
+  ]);
+  // Without those clips the page looks the same.
+  await replaceTextGroup(r.doc, 0, r.groups[0], r.groups[0].text, { offset: [10, 0] });
+  const moved = await read(await r.doc.save());
+  expect(pageSource(moved.doc.getPage(0))).not.toMatch(/W\*?\s+n/);
+  await replaceTextGroup(moved.doc, 0, moved.groups[0], moved.groups[0].text, { offset: [-10, 0] });
+  const back = await read(await moved.doc.save());
+  // But for the faint edge a clip leaves on the letters beside it.
+  const [was, is] = [await pixels(await read(bytes)), await pixels(back)];
+  let differ = 0;
+  for (let n = 0; n < was.length; n += 4) if (Math.abs(was[n + 3] - is[n + 3]) > 40) differ++;
+  expect(differ).toBeLessThan(5);
+});
+
+it('shows all of a text made longer than the box that clipped it', async () => {
+  const r = await read(await fixture(line(40, 300, 'Corto', 30)));
+  await replaceTextGroup(r.doc, 0, r.groups[0], 'Corto pero ahora mucho mas largo');
+  const next = await read(await r.doc.save()),
+    image = await pixels(next);
+  let right = 0;
+  for (let i = 0; i < image.length; i += 4)
+    if (image[i + 3] && image[i] < 128) right = Math.max(right, ((i / 4) % 800) / 2);
+  expect(right).toBeGreaterThan(150);
+});
+
+it('keeps a clip that hides part of a text', async () => {
+  const r = await read(await fixture(line(40, 300, 'Texto que no cabe en su celda', 40)));
+  await replaceTextGroup(r.doc, 0, r.groups[0], 'Otro texto que no cabe en su celda');
+  expect(pageSource(r.doc.getPage(0))).toMatch(/W\*\s+n/);
+});
