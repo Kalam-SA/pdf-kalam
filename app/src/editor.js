@@ -28,6 +28,7 @@ import { addHighlight, listHighlights, editHighlight, MARKUP_KINDS } from './cor
 import { openMenu as showMenu, createMenubar, closeMenu } from './lib/menu.js';
 import { parsePageRange, formatPageRange, extractPages } from './core/pages.js';
 import { printPages, pageImage } from './print.js';
+import { canPrintDirectly, openPrintDialog } from './print-dialog.js';
 import { signatureDialog } from './signature-dialog.js';
 import { drawSignature } from './core/signature.js';
 import { enableThumbnailReorder } from './page-organizer.js';
@@ -11064,10 +11065,36 @@ export function createEditor({
     ]);
     position.focus();
   }
-  /** Choose what to print, then hand the pages to the browser's print command. */
+  /** Choose what to print, and on which printer and paper. */
   function printDialog() {
     requireAccess('print');
     if (!pdf) return;
+    if (!canPrintDirectly()) return systemPrintDialog();
+    const source = pdf,
+      bytes = session.bytes;
+    openPrintDialog({
+      pdf: source,
+      title: name,
+      pages: pageChoices('print-pages', pdf.numPages),
+      modal,
+      safe,
+      layers: printLayers,
+      dpi: access().printHighQuality ? 600 : 150,
+      prepare: async () => {
+        const { printCopy } = await import('./core/print-copy.js');
+        const config = await (printLayers() ??
+          source.getOptionalContentConfig({ intent: 'print' }));
+        return printCopy(bytes, {
+          visible: (id) => config.getGroup(id)?.visible,
+          fonts: flattenFonts,
+        });
+      },
+      fallback: systemPrintDialog,
+    });
+  }
+  /** Prints through the browser, where there is no printing program. */
+  function systemPrintDialog() {
+    if (destroyed || !pdf) return;
     const choices = pageChoices('print-pages', pdf.numPages);
     const form = el(
       'form',

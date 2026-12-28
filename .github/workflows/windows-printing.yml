@@ -1,0 +1,26 @@
+# Tries the printing program in a real Windows, on its "Microsoft Print to PDF" printer.
+name: Windows printing
+on:
+  push:
+    paths: ['printer/**', 'scripts/printer.mjs', 'tests/windows-printing.mjs', '.github/workflows/windows-printing.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  print:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock pdf-lib@1.17.1
+        working-directory: tests
+      - run: node scripts/printer.mjs
+      - run: node tests/windows-printing.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: printed
+          path: printed

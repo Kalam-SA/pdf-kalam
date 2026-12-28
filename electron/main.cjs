@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const certificates = require('./certificates.cjs');
+const printing = require('./printing.cjs');
 const { Files, describe } = require('./files.cjs');
 const { Tabs } = require('./tabs.cjs');
 const { LANGUAGES, getLanguage, setLanguage, t } = require('./messages.cjs');
@@ -204,6 +205,17 @@ onTab('tab-show', (tab) => tabs.activate(tab));
 onSibling('tab-activate', (tab) => tabs.activate(tab));
 onSibling('tab-close', (tab) => tabs.requestClose(tab));
 onSibling('tab-menu', (tab) => tabs.menu(tab));
+ipcMain.on('can-use-printers', (event) => {
+  event.returnValue = printing.available();
+});
+answer('printers', () => printing.list());
+answer('printer', (_win, name, devmode) => printing.describe(name, devmode));
+answer('printer-properties', (win, name, devmode, current) =>
+  printing.properties(win, name, devmode, current),
+);
+answer('print-job', (_win, job, bytes, tab) => printing.print(tab, job, bytes));
+onTab('print-cancel', (tab) => printing.cancel(tab));
+/* The system's own print window, when there is no printing program. */
 answer(
   'print',
   (_win, tab) =>

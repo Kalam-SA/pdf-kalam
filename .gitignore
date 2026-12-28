@@ -21,3 +21,10 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# El programa de impresión y PDFium, que se descarga al compilar
+build/printer/
+build/printer-linux/
+
+# Lo que imprime tests/windows-printing.mjs
+printed/

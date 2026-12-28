@@ -3233,3 +3233,90 @@ kbd {
     display: block !important;
   }
 }
+
+/* The print window */
+dialog.print-dialog {
+  width: min(960px, calc(100vw - 32px));
+}
+.print-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.print-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.print-options .field-inline .input {
+  flex: 1;
+  min-width: 0;
+}
+.print-options .field-inline .btn {
+  flex: none;
+}
+.print-options .input.count-input {
+  flex: 0 0 90px;
+  width: 90px;
+}
+.print-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+.print-row .choice-row {
+  min-height: 38px;
+}
+.print-options [hidden] {
+  display: none;
+}
+.print-preview {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.print-preview p {
+  margin: 0;
+}
+.print-paper {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: min(440px, 50vh);
+  padding: 16px;
+  background: var(--canvas);
+  border-radius: 8px;
+}
+.print-paper canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #fff;
+  box-shadow: 0 1px 6px var(--scrim);
+}
+.print-pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.print-caption {
+  font-weight: 500;
+}
+.print-warning {
+  color: var(--danger);
+}
+.print-dialog .dialog-actions > [role='status'] {
+  margin: 0 auto 0 0;
+}
+@media (max-width: 760px) {
+  .print-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

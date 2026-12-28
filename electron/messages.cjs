@@ -10,6 +10,22 @@ const SPANISH = {
   'Close tab': 'Cerrar pestaña',
   'Close the other tabs': 'Cerrar las demás pestañas',
   'The PDF could not be printed ({0}).': 'No se ha podido imprimir el PDF ({0}).',
+  'Windows does not allow you to use this printer.':
+    'Windows no te permite usar esta impresora.',
+  'This printer is no longer installed. Choose another one.':
+    'Esta impresora ya no está instalada. Elige otra.',
+  'The server of this printer does not answer. Check the network connection.':
+    'El servidor de esta impresora no responde. Comprueba la conexión de red.',
+  'This PDF could not be prepared for the printer.':
+    'No se ha podido preparar este PDF para la impresora.',
+  'The printing program (PDF_KALAM-impresion.exe) is missing. Close every PDF Kalam window and open it again. If this keeps happening, check whether the antivirus has removed it.':
+    'Falta el programa de impresión (PDF_KALAM-impresion.exe). Cierra todas las ventanas de PDF Kalam y vuelve a abrirlo. Si sigue pasando, mira si lo ha quitado el antivirus.',
+  'The printing program could not be started ({0}).':
+    'No se ha podido abrir el programa de impresión ({0}).',
+  'The printer took too long to answer. Try again.':
+    'La impresora ha tardado demasiado en responder. Vuelve a intentarlo.',
+  'The printer could not be used ({0}).':
+    'No se ha podido usar la impresora ({0}).',
   Cut: 'Cortar',
   Copy: 'Copiar',
   Paste: 'Pegar',
