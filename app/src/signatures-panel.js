@@ -40,7 +40,12 @@ export function signatureSummary(reports) {
       ? 'Timestamped'
       : 'Signed';
   if (reports.some((r) => r.status === 'invalid'))
-    return { tone: 'bad', text: 'At least one signature is invalid.' };
+    return {
+      tone: 'bad',
+      text: reports.some((r) => r.status === 'invalid' && r.integrity?.digestMatches === false)
+        ? 'At least one signature is invalid: the document was altered or damaged after it was signed.'
+        : 'At least one signature is invalid.',
+    };
   if (reports.some((r) => r.status === 'modified'))
     return {
       tone: 'bad',

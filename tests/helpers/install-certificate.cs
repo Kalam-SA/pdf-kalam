@@ -1,5 +1,5 @@
 // Test only: puts a made-up certificate and its key in the personal store of Mono, which stands
-// in for the one in Windows.
+// in for the one in Windows. Given no password, makes the certificate a trusted authority instead.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -8,6 +8,14 @@ static class Install
 {
     static void Main(string[] args)
     {
+        if (args.Length == 1)
+        {
+            X509Store roots = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+            roots.Open(OpenFlags.ReadWrite);
+            roots.Add(new X509Certificate2(args[0]));
+            roots.Close();
+            return;
+        }
         X509Certificate2 certificate = new X509Certificate2(args[0], args[1], X509KeyStorageFlags.Exportable);
         X509Store store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
         store.Open(OpenFlags.ReadWrite);

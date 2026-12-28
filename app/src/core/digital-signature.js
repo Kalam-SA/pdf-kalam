@@ -888,9 +888,9 @@ export async function timestampPdf(input, { timestamp, fieldName, reserve } = {}
 const STATUS_TEXT = {
   valid: 'Signature is valid.',
   'valid-unknown-identity':
-    "Signature validity is unknown: the signer's identity has not been verified.",
+    "The signature is correct, but the signer's identity could not be verified on this computer.",
   modified: 'Signature is invalid: the document was changed in ways the signer did not allow.',
-  invalid: 'Signature is invalid: the document was altered or corrupted since it was signed.',
+  invalid: 'Signature is invalid.',
   unsupported: 'Signature cannot be checked.',
 };
 
@@ -1624,14 +1624,16 @@ function dssCertificates(doc) {
 /**
  * Validate every signature in a PDF. Never throws for malformed input; problems are reported
  * per signature. Options: `trustedCertificates` (DER bytes or PEM text; signers chaining to one
- * of them count as trusted), `password` (for encrypted files' text fields), `now`.
+ * of them count as trusted), `password` (for encrypted files' text fields), `now`, and
+ * `systemTrust(certificate, others, time)`, which asks the operating system about a signer the
+ * trusted certificates do not cover: `{ trusted, problems, chain }`, all certificates in DER.
  *
  * Each result has a `status` of 'valid', 'valid-unknown-identity', 'modified', 'invalid' or
  * 'unsupported', a `summary` sentence, and the details Acrobat's Signature panel shows.
  */
 export async function verifySignatures(
   input,
-  { trustedCertificates = [], password = '', now = new Date() } = {},
+  { trustedCertificates = [], password = '', now = new Date(), systemTrust = null } = {},
 ) {
   let data;
   let doc;
@@ -1693,6 +1695,7 @@ export async function verifySignatures(
         certSigRef,
         plainText,
         now,
+        systemTrust,
       }),
     );
   }
@@ -1703,6 +1706,17 @@ export async function verifySignatures(
       ((b.byteRange?.[2] ?? 0) + (b.byteRange?.[3] ?? 0)),
   );
   return results;
+}
+
+/** Why Windows does not trust a certificate, from the names .NET gives its problems. */
+function distrust(problems, chain) {
+  if (problems.includes('Revoked') || problems.includes('ExplicitDistrust'))
+    return 'Windows distrusts this certificate or its issuer.';
+  if (problems.includes('NotTimeValid'))
+    return 'A certificate in the chain was not valid at the signing time.';
+  if (problems.includes('UntrustedRoot') || problems.includes('PartialChain'))
+    return `Windows does not recognize the authority that issued the certificate (${chain.at(-1).issuer}).`;
+  return `Windows does not trust the certificate (${problems.join(', ')}).`;
 }
 
 async function verifyOne({
@@ -1717,6 +1731,7 @@ async function verifyOne({
   certSigRef,
   plainText,
   now,
+  systemTrust,
 }) {
   const { context } = doc;
   const sig = field.value;
@@ -1884,7 +1899,7 @@ async function verifyOne({
     }
     if (check.unsupported) return fail('unsupported', check.unsupported);
     if (!check.digestMatches)
-      return fail('invalid', 'The document digest does not match the signed digest.');
+      return fail('invalid', 'The document was altered or damaged after it was signed.');
     if (!check.signatureValid)
       return fail(
         'invalid',
@@ -1903,6 +1918,25 @@ async function verifyOne({
       const trust = await chainTrust(built.chain, trusted);
       report.trusted = trust.trusted && !built.brokenLink;
       const when = report.signingTime || now;
+      if (!report.trusted && systemTrust) {
+        try {
+          const others = pool.filter((c) => c !== cert).slice(0, 32);
+          const answer = await systemTrust(
+            cert.der,
+            others.map((c) => c.der),
+            when,
+          );
+          report.trusted = answer.trusted;
+          if (answer.chain.length > built.chain.length) {
+            const chain = answer.chain.map((der) => parseCertificate(der));
+            report.chain = chain.map(certificateSummary);
+            report.chainComplete = chain.at(-1).selfIssued;
+          }
+          if (!answer.trusted) report.warnings.push(distrust(answer.problems, report.chain));
+        } catch (error) {
+          report.warnings.push(`Windows could not check the certificate: ${error.message}`);
+        }
+      }
       report.certificateValidAtSigningTime = built.chain.every((c) => isValidAt(c, when));
       report.certificateExpired = now > cert.notAfter;
       if (!report.certificateValidAtSigningTime)

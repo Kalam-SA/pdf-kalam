@@ -39,6 +39,7 @@ import { appsButton } from './apps-panel.js';
 import { userMenuSlot } from './user-menu.js';
 import { createAttachmentsPanel, createLayersPanel } from './side-panels.js';
 import { createSignaturesPanel, createSignatureBar } from './signatures-panel.js';
+import { canUseInstalled, windowsTrust } from './installed-certificates.js';
 import { chooseDigitalId, signatureDetailsDialog } from './digital-id-dialog.js';
 import {
   MAX_ATTACHMENT_SIZE,
@@ -1067,6 +1068,7 @@ export function createEditor({
       // An encrypted file's text strings (reason, field names) need the password it opened with.
       reports = await verifySignatures(signedBytes(), {
         password: initialProtection?.permissions || initialProtection?.open || '',
+        systemTrust: canUseInstalled() ? windowsTrust : null,
       });
       if (token !== signatureCheck || destroyed) return;
     }
@@ -1080,7 +1082,9 @@ export function createEditor({
     if (announce)
       toast(
         reports.length
-          ? `${reports.length} ${reports.length === 1 ? 'signature' : 'signatures'} checked.`
+          ? reports.length === 1
+            ? 'Signature checked.'
+            : `${reports.length} signatures checked.`
           : 'This PDF has no certificate signatures.',
       );
   }

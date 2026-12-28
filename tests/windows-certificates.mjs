@@ -36,14 +36,14 @@ source.addPage([595, 842]).drawText('Contrato de prueba', { x: 60, y: 760, size:
 const file = path.join(work, 'contrato.pdf');
 fs.writeFileSync(file, await source.save());
 
-const open = async (signer) => {
+const open = async (signer, pdf = file) => {
   const app = await _electron.launch({
     executablePath: createRequire(path.join(root, 'package.json'))('electron'),
-    args: [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), file],
+    args: [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), pdf],
     env: { ...process.env, XDG_CONFIG_HOME: work, PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0', PDF_KALAM_SIGNER: JSON.stringify(signer) },
   });
   const page = app.windows().find((w) => w.url().startsWith('app:')) || (await app.waitForEvent('window'));
-  await page.waitForFunction(() => document.title.startsWith('contrato'));
+  await page.waitForFunction((name) => document.title.startsWith(name), path.basename(pdf, '.pdf'));
   return { app, page };
 };
 const beginSigning = async (page) => {
@@ -93,8 +93,34 @@ assert.match(report, /Signature is Valid/);
 assert.match(report, /ETSI\.CAdES\.detached/);
 assert.match(report, /APODERADO FICTICIO/);
 step('signs with it, and pdfsig finds the signature valid');
+
+/* Whether the signer is to be believed is for Windows to say. */
+await page.getByText('La firma es válida, pero no se ha podido comprobar la identidad del firmante en este equipo.').waitFor();
+await page.getByRole('button', { name: 'Panel de firmas' }).click();
+await page.locator('.signature-details summary').click();
+await page.getByText(/^Windows no reconoce a la autoridad que emitió el certificado \(.*AC de prueba.*\)\.$/).waitFor();
+if (shots) await page.screenshot({ path: `${shots}/win-emisor-desconocido.png` });
+step('says when Windows does not know the issuer');
+run('mono', 'install.exe', 'ca.crt');
+await page.getByRole('button', { name: 'Validar todas', exact: true }).click();
+await page.locator('.signature-bar').getByText('Firmado: la firma es válida.').waitFor();
+if (shots) await page.screenshot({ path: `${shots}/win-valida.png` });
+step('and says the signature is valid when Windows trusts it');
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
 await app.close().catch(() => {});
+
+/* A signed PDF changed by other means. */
+const altered = path.join(work, 'alterado.pdf');
+const content = fs.readFileSync(signed);
+content[content.indexOf('/MediaBox') + 1] ^= 1; // Inside what was signed.
+fs.writeFileSync(altered, content);
+{
+  const { app, page } = await open(['mono', signer], altered);
+  await page.locator('.signature-bar').getByText('Al menos una firma no es válida: el documento se ha alterado o dañado después de firmarlo.').waitFor();
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
+  await app.close().catch(() => {});
+}
+step('says when the document was altered');
 
 /* The certificate's keeper says no. */
 const [{ certificate: der, thumbprint }] = JSON.parse(run('mono', signer, 'list').toString()).certificates.filter((c) => !Buffer.from(c.certificate, 'base64').includes('CADUCADO'));

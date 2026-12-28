@@ -71,6 +71,20 @@ module.exports = {
   available: () => Boolean(program()),
   list: async () => (await run(['list'])).certificates,
   chain: async (thumbprint) => (await run(['chain', thumbprintOf(thumbprint)])).chain,
+  /** Whether Windows trusts `certificates[0]`, as it does for a signature made at `time`. */
+  trust: async (certificates, time) => {
+    if (
+      !Array.isArray(certificates) ||
+      !certificates.length ||
+      certificates.length > 64 ||
+      !certificates.every((der) => der instanceof Uint8Array && der.length < 65536) ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(time)
+    )
+      throw new Error('Refused.');
+    return run(['trust', time], {
+      input: certificates.map((der) => Buffer.from(der).toString('base64')).join('\n'),
+    });
+  },
   sign: async (thumbprint, hash, data) => {
     // What a PDF signature signs is a short list of attributes, never the document itself.
     if (!['SHA-256', 'SHA-384', 'SHA-512'].includes(hash) || !(data instanceof Uint8Array) || data.length > 65536)

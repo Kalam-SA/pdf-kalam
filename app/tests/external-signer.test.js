@@ -36,4 +36,45 @@ describe('signing with a key kept elsewhere', () => {
     };
     await expect(signPdf(await doc.save(), identity, {})).rejects.toMatchObject({ code: 'denied' });
   });
+
+  it.each([
+    [{ trusted: true, problems: [] }, 'valid', []],
+    [
+      { trusted: false, problems: ['PartialChain'] },
+      'valid-unknown-identity',
+      [expect.stringMatching(/^Windows does not recognize the authority .*Apoderado ficticio/)],
+    ],
+    [
+      { trusted: false, problems: ['UntrustedRoot', 'Revoked'] },
+      'valid-unknown-identity',
+      ['Windows distrusts this certificate or its issuer.'],
+    ],
+  ])('takes the word of the system about the signer: %o', async (answer, status, warnings) => {
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    const signed = await signPdf(await doc.save(), await createSelfSignedId({ name: 'Apoderado ficticio' }));
+    const [report] = await verifySignatures(signed, {
+      systemTrust: async (certificate) => ({ ...answer, chain: [certificate] }),
+    });
+    expect(report.status).toBe(status);
+    expect(report.warnings).toEqual(warnings);
+    // An altered document is never valid, whoever signed it.
+    signed[20] ^= 1;
+    const [altered] = await verifySignatures(signed, {
+      systemTrust: async (certificate) => ({ trusted: true, problems: [], chain: [certificate] }),
+    });
+    expect(altered?.status ?? 'invalid').toBe('invalid');
+  });
+  it('still checks the signature when the system does not answer', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    const signed = await signPdf(await doc.save(), await createSelfSignedId({ name: 'Apoderado ficticio' }));
+    const [report] = await verifySignatures(signed, {
+      systemTrust: async () => {
+        throw new Error('No.');
+      },
+    });
+    expect(report.status).toBe('valid-unknown-identity');
+    expect(report.warnings).toEqual(['Windows could not check the certificate: No.']);
+  });
 });

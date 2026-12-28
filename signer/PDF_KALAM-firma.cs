@@ -7,11 +7,15 @@
 //   PDF_KALAM-firma list                       the certificates that can sign
 //   PDF_KALAM-firma chain <thumbprint>         the certificates of its issuers
 //   PDF_KALAM-firma sign <thumbprint> <hash>   signs the base64 data on standard input
+//   PDF_KALAM-firma trust <time>               whether this computer trusts the first certificate on
+//                                              standard input (base64, one a line; the others help
+//                                              to reach its issuer) at a time, as 2026-12-28T10:00:00Z
 //
 // Answers with one line of JSON. Written in C# 5, so the compiler that comes with Windows builds
 // it too: see scripts/signer.mjs.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Versioning;
@@ -22,7 +26,7 @@ using System.Text;
 [assembly: AssemblyTitle("PDF Kalam: firma con certificados de Windows")]
 [assembly: AssemblyProduct("PDF Kalam")]
 [assembly: AssemblyCompany("Grupo Kalam")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 static class Program
@@ -44,7 +48,9 @@ static class Program
             else if (command == "chain" && args.Length == 2) answer = Chain(args[1]);
             else if (command == "sign" && args.Length == 3)
                 answer = Sign(args[1], args[2], Convert.FromBase64String(Console.In.ReadToEnd().Trim()));
-            else throw new Refusal("usage", "list | chain <thumbprint> | sign <thumbprint> <hash>");
+            else if (command == "trust" && args.Length == 2)
+                answer = Trust(args[1], Console.In.ReadToEnd());
+            else throw new Refusal("usage", "list | chain <thumbprint> | sign <thumbprint> <hash> | trust <time>");
         }
         catch (Exception error)
         {
@@ -125,6 +131,30 @@ static class Program
         // A provider that signs with some other key must not leave a broken signature in a PDF.
         if (!valid) throw new Refusal("mismatch", "The signature does not match the certificate");
         return "{\"signature\":" + Quote(Convert.ToBase64String(signature)) + "}";
+    }
+
+    static string Trust(string time, string input)
+    {
+        List<X509Certificate2> given = new List<X509Certificate2>();
+        foreach (string line in input.Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+            given.Add(new X509Certificate2(Convert.FromBase64String(line)));
+        using (X509Chain chain = new X509Chain())
+        {
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(5);
+            chain.ChainPolicy.VerificationTime = DateTime.Parse(time, CultureInfo.InvariantCulture);
+            for (int i = 1; i < given.Count; i++) chain.ChainPolicy.ExtraStore.Add(given[i]);
+            bool trusted = chain.Build(given[0]);
+            List<string> problems = new List<string>();
+            foreach (X509ChainStatus status in chain.ChainStatus)
+                problems.Add(Quote(status.Status.ToString()));
+            List<string> items = new List<string>();
+            foreach (X509ChainElement element in chain.ChainElements)
+                items.Add(Quote(Convert.ToBase64String(element.Certificate.RawData)));
+            return "{\"trusted\":" + (trusted ? "true" : "false")
+                + ",\"problems\":[" + string.Join(",", problems.ToArray())
+                + "],\"chain\":[" + string.Join(",", items.ToArray()) + "]}";
+        }
     }
 
     static X509Certificate2Collection Personal()

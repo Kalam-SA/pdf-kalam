@@ -23,6 +23,9 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
   la hace Windows o el programa que custodia la clave (una tarjeta, Redtrust…). Se encarga
   `PDF_KALAM-firma.exe` (código en `signer/`), un programa aparte con nombre propio. Si Redtrust
   limita qué programas usan un certificado, ese es el que hay que autorizar.
+- Al validar una firma se pregunta a Windows si confía en quien emitió el certificado; el original
+  no reconocía a ninguna autoridad. Para completar la cadena, Windows puede consultar por internet
+  a la autoridad emisora. No se comprueba si el certificado está revocado.
 - Pantalla de carga e iconos con el logotipo de Grupo Kalam. Salen de `electron/splash/logo.svg`;
   si se cambia, `npm run brand` los rehace (necesita ImageMagick).
 

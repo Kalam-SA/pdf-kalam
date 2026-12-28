@@ -220,6 +220,7 @@ ipcMain.on('can-use-installed', (event) => {
 });
 answer('certificates', () => certificates.list());
 answer('certificate-chain', (_win, thumbprint) => certificates.chain(thumbprint));
+answer('certificate-trust', (_win, list, time) => certificates.trust(list, time));
 answer('sign-with-certificate', (_win, thumbprint, hash, data) =>
   certificates.sign(thumbprint, hash, data),
 );

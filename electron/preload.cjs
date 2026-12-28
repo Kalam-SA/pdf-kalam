@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('desktop', {
   installedCertificates: ipcRenderer.sendSync('can-use-installed'),
   certificates: call('certificates'),
   certificateChain: call('certificate-chain'),
+  certificateTrust: call('certificate-trust'),
   signWithCertificate: call('sign-with-certificate'),
   print: async () => {
     const { error } = await ipcRenderer.invoke('print');
