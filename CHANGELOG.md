@@ -2,6 +2,10 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.6.2 (28 de diciembre de 2026)
+
+- Pantalla de carga más cuadrada, ceñida al texto, con las esquinas más redondeadas y sin la línea.
+
 ## 0.6.1 (28 de diciembre de 2026)
 
 - Todos los iconos en un solo color, el naranja de Grupo Kalam (#E86725).

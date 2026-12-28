@@ -77,8 +77,8 @@ const filesIn = (argv, folder) =>
 let splash = null;
 function openSplash() {
   splash = new BrowserWindow({
-    width: 520,
-    height: 300,
+    width: 360,
+    height: 316,
     frame: false,
     resizable: false,
     center: true,
