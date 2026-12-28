@@ -656,6 +656,7 @@ export function createImageLayer({
       min: 1,
       max: 10000,
       step: 'any',
+      'data-control': 'width',
       'aria-label': `${title()} width in points`,
     });
     const height = el('input', {
@@ -664,6 +665,7 @@ export function createImageLayer({
       min: 1,
       max: 10000,
       step: 'any',
+      'data-control': 'height',
       'aria-label': `${title()} height in points`,
     });
     const resize = safe(async (input, axis) => {
@@ -817,6 +819,7 @@ export function createImageLayer({
       min: -360,
       max: 360,
       step: 'any',
+      'data-control': 'rotation',
       'aria-label': `${title()} rotation in degrees`,
       title: 'Clockwise angle on the page. Rotates around the object center.',
     });
@@ -899,14 +902,15 @@ export function createImageLayer({
         : '';
     });
     const panel = properties.querySelector('.image-edit-panel');
-    for (const [i, label] of ['width', 'height'].entries()) {
-      const input = panel.querySelector(`[aria-label="${title()} ${label} in points"]`);
+    // Found by name, not by label: the labels are translated.
+    for (const [i, control] of ['width', 'height'].entries()) {
+      const input = panel.querySelector(`[data-control="${control}"]`);
       if (syncInputs || document.activeElement !== input)
         input.value = input.defaultValue = String(
           Number((Math.hypot(...m.slice(i * 2, i * 2 + 2)) * viewport.userUnit).toFixed(2)),
         );
     }
-    const angle = panel.querySelector(`[aria-label="${title()} rotation in degrees"]`);
+    const angle = panel.querySelector('[data-control="rotation"]');
     if (angle && (syncInputs || document.activeElement !== angle))
       angle.value = angle.defaultValue = String(shownAngle(rotation()));
     preview.hidden = !dirty() || !bitmap;

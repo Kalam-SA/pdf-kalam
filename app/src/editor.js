@@ -4645,7 +4645,7 @@ export function createEditor({
       kind,
       id: kind === 'note' ? noteEdit.entry.id : selectedHighlight.id,
       page: pageIndex,
-      reply: properties.root.querySelector('[aria-label="Reply text"]')?.value ?? '',
+      reply: properties.root.querySelector('[data-control="reply"]')?.value ?? '',
       label: held?.getAttribute('aria-label'),
       // Or its place on the page, when that has the keyboard.
       target: targets.contains(active) ? [...targets.children].indexOf(active) : -1,
@@ -4669,7 +4669,7 @@ export function createEditor({
       if (!selectedHighlight) return;
       renderHighlightTargets();
     }
-    const reply = properties.root.querySelector('[aria-label="Reply text"]');
+    const reply = properties.root.querySelector('[data-control="reply"]');
     if (reply && held.reply) reply.value = held.reply;
     // Saving the note's words handed the keyboard to the page meanwhile.
     if (!canFocusSelection(null)) return;
@@ -11768,6 +11768,7 @@ export function createEditor({
       dir: 'auto',
       rows: 2,
       placeholder: 'Write a reply',
+      'data-control': 'reply',
       'aria-label': 'Reply text',
     });
     const reply = safe(async () => {

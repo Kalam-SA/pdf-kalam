@@ -30,8 +30,10 @@ p12('antiguo.pfx', '-legacy');
 
 const source = await PDFDocument.create();
 const font = await source.embedFont(StandardFonts.Helvetica);
+const logo = await source.embedPng(fs.readFileSync(path.join(root, 'app/public/favicon-48x48.png')));
 for (let i = 1; i <= 2; i++)
   source.addPage([595, 842]).drawText(`Contrato de prueba, hoja ${i}`, { x: 60, y: 760, size: 24, font });
+source.getPage(0).drawImage(logo, { x: 440, y: 740, width: 60, height: 60 });
 const file = path.join(work, 'contrato.pdf');
 fs.writeFileSync(file, await source.save());
 
@@ -123,6 +125,17 @@ for (const name of ['Editar un PDF', 'Exportar un PDF', 'Añadir comentarios', '
   await page.getByRole('button', { name: 'Volver a todas las herramientas' }).first().click({ timeout: 2000 });
 }
 console.log(`     ${seen.size} texts seen; in English:`, [...leftovers]);
+
+/* ---------- An image, whose fields were once looked up by their English names ---------- */
+await page.locator('.image-target').first().click({ force: true });
+await page.locator('.image-edit-panel [data-control=width]').waitFor();
+assert.equal(await page.locator('.image-edit-panel [data-control=width]').inputValue(), '60');
+await scan(page);
+await page.keyboard.press('Shift+ArrowRight');
+await page.waitForFunction(() => document.title.startsWith('*'));
+await page.keyboard.press('Control+S');
+await page.getByText('PDF guardado.').first().waitFor();
+step('an image moves and is saved');
 
 /* ---------- Certificates ---------- */
 async function sign(certificate, output, password = 'clave-ñ-1') {
