@@ -32,6 +32,8 @@ const SPANISH = {
     'La firma recibida no corresponde al certificado, así que no se ha usado.',
   'This certificate is no longer installed in Windows.':
     'Este certificado ya no está instalado en Windows.',
+  'The signing program (PDF_KALAM-firma.exe) is missing. Close every PDF Kalam window and open it again. If this keeps happening, check whether the antivirus has removed it.':
+    'Falta el programa de firma (PDF_KALAM-firma.exe). Cierra todas las ventanas de PDF Kalam y vuelve a abrirlo. Si sigue pasando, mira si el antivirus lo ha retirado.',
   'The signing program could not be started ({0}).': 'No se ha podido abrir el programa de firma ({0}).',
   'Windows took too long to answer. Try again.':
     'Windows ha tardado demasiado en responder. Vuelve a intentarlo.',

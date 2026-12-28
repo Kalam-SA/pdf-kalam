@@ -41,6 +41,10 @@ Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.
 
+El `.exe` portable se extrae en una carpeta temporal distinta cada vez que se abre
+(`unpackDirName: true`). Con una carpeta común, abrir el programa por segunda vez borraba los
+archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
+
 ## Organización
 
 | Carpeta | Contenido |

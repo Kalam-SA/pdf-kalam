@@ -122,6 +122,17 @@ fs.writeFileSync(altered, content);
 }
 step('says when the document was altered');
 
+/* The signing program has gone. */
+{
+  const { app, page } = await open([path.join(work, 'no-esta.exe')], signed);
+  await page.getByRole('button', { name: 'Panel de firmas' }).click();
+  await page.locator('.signature-details summary').click();
+  await page.getByText(/Falta el programa de firma/).waitFor();
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].destroy());
+  await app.close().catch(() => {});
+}
+step('says when the signing program is missing');
+
 /* The certificate's keeper says no. */
 const [{ certificate: der, thumbprint }] = JSON.parse(run('mono', signer, 'list').toString()).certificates.filter((c) => !Buffer.from(c.certificate, 'base64').includes('CADUCADO'));
 const refuse = path.join(work, 'refuse.cjs');

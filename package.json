@@ -1,7 +1,7 @@
 {
   "name": "pdf-kalam",
   "productName": "PDF Kalam",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "license": "AGPL-3.0-only",
   "description": "Portable PDF editor for Windows, based on Puter's PDF Editor.",
@@ -29,6 +29,6 @@
     "electronLanguages": ["es", "en-US"],
     "directories": { "app": ".", "output": "release", "buildResources": "build" },
     "win": { "icon": "build/icon.ico", "artifactName": "PDF_KALAM-${version}-carpeta.${ext}" },
-    "portable": { "artifactName": "PDF_KALAM-${version}-portable.exe", "splashImage": "build/splash.bmp" }
+    "portable": { "artifactName": "PDF_KALAM-${version}-portable.exe", "unpackDirName": true, "splashImage": "build/splash.bmp" }
   }
 }

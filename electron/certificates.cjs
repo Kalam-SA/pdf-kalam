@@ -35,7 +35,14 @@ function run(args, { input = '', patience = 30000 } = {}) {
     child.stdout.on('data', (chunk) => output.push(chunk));
     child.stdin.on('error', () => {}); // It may answer without reading.
     child.on('error', (error) =>
-      reject(fail('failed', t('The signing program could not be started ({0}).', error.code || error.message))),
+      reject(
+        fail(
+          'failed',
+          error.code === 'ENOENT'
+            ? t('The signing program (PDF_KALAM-firma.exe) is missing. Close every PDF Kalam window and open it again. If this keeps happening, check whether the antivirus has removed it.')
+            : t('The signing program could not be started ({0}).', error.code || error.message),
+        ),
+      ),
     );
     child.on('close', (_exit, signal) => {
       let answer;
