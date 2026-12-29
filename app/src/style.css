@@ -3113,6 +3113,10 @@ kbd {
   padding: 4px;
   font-size: 12px;
 }
+.tool-options .text-font-select {
+  flex: 0 1 170px;
+  width: 170px;
+}
 .text-font-note {
   margin: 0;
   font-size: 11px;

@@ -1,5 +1,6 @@
 {
  "Font": "Fuente",
+ "Text font": "Fuente del texto",
  "Several fonts": "Varias fuentes",
  "Document font": "Fuente del documento",
  "The font of this text is not installed on this computer, or lacks some letter, so the text will be written in Noto Sans. You can choose another font.": "La fuente de este texto no está instalada en este equipo, o le falta alguna letra, así que el texto se escribirá en Noto Sans. Puedes elegir otra fuente.",

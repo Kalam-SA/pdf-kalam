@@ -53,7 +53,7 @@ page.on('pageerror', (e) => problems.push(String(e)));
 await page.waitForFunction(() => document.title.includes('fuentes.pdf'));
 await page.waitForTimeout(1200);
 
-const select = page.locator('.text-font-select');
+const select = page.locator('.text-edit-actions .text-font-select');
 const input = page.locator('.page-text-input');
 const open = async (text) => {
   await page.locator(`.text-target[aria-label*="${text}"]`).first().dblclick({ force: true });
@@ -124,6 +124,18 @@ const fonts = saved.getPage(0).node.Resources().lookup(PDFName.of('Font'));
 const names = fonts.keys().map((key) => fonts.lookup(key).lookup(PDFName.of('BaseFont')).decodeText());
 for (const name of [own.name, own.bold, other.name, 'NotoSans-Regular'])
   assert.ok(names.some((one) => one.replace(/^[A-Z]{6}\+/, '').startsWith(name)), `${name} in ${names}`);
+// The same choice is in the bar, beside the size.
+const bar = page.locator('.tool-options .text-font-select');
+await open('mesa');
+assert.equal(await bar.locator('option').first().textContent(), other.family);
+await bar.selectOption(own.family);
+await page.waitForTimeout(500);
+assert.equal(await select.inputValue(), own.family);
+assert.match(await shownIn(), new RegExp(`Installed ${own.name}\\b`));
+if (shots) await page.screenshot({ path: `${shots}/fuente-barra.png` });
+await page.keyboard.press('Escape');
+step('the font is chosen from the bar too');
+
 step(`saved with ${names.length} fonts: ${names.join(', ')}`);
 if (process.env.KEEP) fs.copyFileSync(file, process.env.KEEP);
 assert.deepEqual(problems, []);

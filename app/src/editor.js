@@ -1952,6 +1952,8 @@ export function createEditor({
     if (tool === 'select') colorInput.hidden = !edit;
   }
   function toggleTextStyle(key) {
+    fontInput.hidden = !textOptions;
+    syncFonts();
     if (textEdit) textEdit[key] = !textEdit[key];
     // New text remembers the style for the next draft; an edited line keeps its own.
     if (!textEdit?.run) {
@@ -1980,6 +1982,57 @@ export function createEditor({
   const underlineButton = iconButton('Underline', 'Underline', () => toggleTextStyle('underline'), {
     class: 'icon-btn style-toggle',
     'aria-pressed': 'false',
+  // PDF Kalam: the same choice of font as in the text's panel, beside its size.
+  const fontInput = el('select', {
+    'aria-label': 'Text font',
+    title: 'Text font',
+    class: 'text-font-select',
+    hidden: true,
+    onchange: (e) => chooseFont(e.target.value || null),
+  });
+  let fontsShown;
+  /** Fill a list with the installed fonts; its first choice is the font the text already has. */
+  function fillFonts(field, edit) {
+    const runs = (edit?.run?.parts || [edit?.run]).filter(
+      (run) => run && (run.text || !edit.run.parts),
+    );
+    const own = [...new Set(runs.map((run) => fontLabel(run.fontName)))];
+    const names = installedFontNames();
+    field.replaceChildren(
+      el(
+        'option',
+        { value: '' },
+        !edit?.run ? 'Noto Sans' : own.length > 1 ? 'Several fonts' : own[0] || 'Document font',
+      ),
+      ...(names.length ? [el('hr')] : []),
+      ...names.map((name) => el('option', { value: name }, name)),
+    );
+    const family = edit ? edit.family : textFamily;
+    field.value = names.includes(family) ? family : '';
+  }
+  function chooseFont(family) {
+    const edit = textEdit;
+    // New text keeps the font for the next one; an edited text keeps its own.
+    if (!edit?.run) textFamily = family;
+    if (edit) {
+      edit.family = family;
+      edit.error.hidden = true;
+      edit.fontControl.field.value = family || '';
+      applyDraftStyle(edit);
+      layoutTextEdit();
+      updateStatus();
+    }
+    fontInput.value = family || '';
+  }
+  function syncFonts() {
+    if (fontInput.hidden || fontsShown === (textEdit || textFamily)) return;
+    fontsShown = textEdit || textFamily;
+    fillFonts(fontInput, textEdit);
+    if (!installedFontNames().length)
+      loadInstalledFonts().then((loaded) => {
+        if (loaded) fillFonts(fontInput, textEdit);
+      });
+  }
     hidden: true,
   });
   const strikethroughButton = iconButton(
@@ -2207,6 +2260,7 @@ export function createEditor({
     markupKind,
     highlightMode,
     highlightButton,
+    fontInput,
     centerButton,
     cropMarginsButton,
     cropDoneButton,
@@ -5932,38 +5986,18 @@ export function createEditor({
    * keeps what the text has. A note says when the text cannot be written in its own font.
    */
   function textFontControl(edit) {
-    const runs = (edit.run?.parts || [edit.run]).filter(
-      (run) => run && (run.text || !edit.run.parts),
-    );
-    const own = [...new Set(runs.map((run) => fontLabel(run.fontName)))];
-    const names = installedFontNames();
-    const field = el(
-      'select',
-      { 'aria-label': 'Font', class: 'text-font-select' },
-      el(
-        'option',
-        { value: '' },
-        !edit.run ? 'Noto Sans' : own.length > 1 ? 'Several fonts' : own[0] || 'Document font',
-      ),
-      names.length ? el('hr') : null,
-      ...names.map((name) => el('option', { value: name }, name)),
-    );
-    field.value = names.includes(edit.family) ? edit.family : '';
+    const field = el('select', {
+      'aria-label': 'Font',
+      class: 'text-font-select',
+      onchange: () => textEdit === edit && chooseFont(field.value || null),
+    });
+    fillFonts(field, edit);
     edit.family = field.value || null;
     const note = el('p', {
       class: 'text-font-note',
       role: 'status',
       hidden: true,
     });
-    field.onchange = () => {
-      if (textEdit !== edit) return;
-      edit.family = field.value || null;
-      if (!edit.run) textFamily = edit.family;
-      edit.error.hidden = true;
-      applyDraftStyle(edit);
-      layoutTextEdit();
-      updateStatus();
-    };
     return {
       root: el(
         'div',
@@ -5978,6 +6012,7 @@ export function createEditor({
         note.hidden = !replaced;
         if (replaced)
           note.textContent =
+      field,
             'The font of this text is not installed on this computer, or lacks some letter, so the text will be written in Noto Sans. You can choose another font.';
       },
     };
