@@ -40,7 +40,7 @@ import { appsButton } from './apps-panel.js';
 import { userMenuSlot } from './user-menu.js';
 import { createAttachmentsPanel, createLayersPanel } from './side-panels.js';
 import { createSignaturesPanel, createSignatureBar } from './signatures-panel.js';
-import { createTabStrip, recentFiles } from './tabs.js';
+import { createTabStrip, hasTabs, recentFiles } from './tabs.js';
 import { canUseInstalled, windowsTrust } from './installed-certificates.js';
 import { chooseDigitalId, signatureDetailsDialog } from './digital-id-dialog.js';
 import {
@@ -283,7 +283,8 @@ export function createEditor({
     renderTask,
     textLayer,
     pageTextIndex,
-    scaleMode = 'fit',
+    // The desktop program opens a PDF with a whole page in sight; see also PAGE_DISPLAY_DEFAULT.
+    scaleMode = hasTabs() ? 'page' : 'fit',
     pendingZoom = null,
     zoom = 1;
   let pagePixelRatio = 1;
@@ -3859,6 +3860,7 @@ export function createEditor({
   // Scrolling through every page or one page (or spread) at a time, single pages or two side
   // by side; remembered on this device.
   const PAGE_DISPLAY_KEY = 'pdf-editor:page-display';
+  const PAGE_DISPLAY_DEFAULT = hasTabs() ? 'single' : 'continuous';
   const PAGE_DISPLAYS = {
     continuous: { continuous: true, twoUp: false },
     single: { continuous: false, twoUp: false },
@@ -3877,7 +3879,7 @@ export function createEditor({
     stack.setContinuous(choice.continuous);
     if (remember)
       try {
-        if (display === 'continuous') localStorage.removeItem(PAGE_DISPLAY_KEY);
+        if (display === PAGE_DISPLAY_DEFAULT) localStorage.removeItem(PAGE_DISPLAY_KEY);
         else localStorage.setItem(PAGE_DISPLAY_KEY, display);
       } catch {
         /* The preference is optional. */
@@ -3907,7 +3909,7 @@ export function createEditor({
   }
   try {
     const stored = localStorage.getItem(PAGE_DISPLAY_KEY);
-    if (PAGE_DISPLAYS[stored]) setPageDisplay(stored, { remember: false });
+    setPageDisplay(PAGE_DISPLAYS[stored] ? stored : PAGE_DISPLAY_DEFAULT, { remember: false });
     if (localStorage.getItem(COVER_PAGE_KEY)) setCoverPage(true, { remember: false });
   } catch {
     /* The preference is optional. */
@@ -14834,6 +14836,43 @@ export function createEditor({
       wheelZooming = true;
       safe(() => setZoom(next, { x: e.clientX, y: e.clientY }))().finally(() => {
         wheelZooming = false;
+      });
+    },
+    { passive: false },
+  );
+  // One page (or pair) at a time, the wheel turns the page once there is no more of it to
+  // scroll, as in other PDF readers: a page that fits the window has nothing to scroll at all.
+  let turnDistance = 0,
+    turnedAt = 0;
+  workspace.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || !pdf || stack.continuous || !e.deltaY) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const down = e.deltaY > 0;
+      const { scrollTop, scrollHeight, clientHeight } = workspace;
+      const more = down ? scrollTop + clientHeight < scrollHeight - 2 : scrollTop > 2;
+      if (more) {
+        turnDistance = 0;
+        // The rest of the movement that reached the edge does not turn the page as well.
+        turnedAt = e.timeStamp;
+        return;
+      }
+      e.preventDefault();
+      if (textEdit || noteEdit || gesture || busy) return;
+      if (e.timeStamp - turnedAt < 180) return;
+      if (turnDistance > 0 !== down) turnDistance = 0;
+      // A notch of a mouse wheel turns one page; a trackpad's small steps add up to one.
+      turnDistance += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+      if (Math.abs(turnDistance) < 50) return;
+      turnDistance = 0;
+      turnedAt = e.timeStamp;
+      const from = clampPageIndex(pendingNavigation?.index ?? pageIndex);
+      if (down ? from >= pageCount - 1 : from <= 0) return;
+      Promise.resolve(navigateBy(down ? 1 : -1)).then((moved) => {
+        if (!moved || down || destroyed || stack.continuous) return;
+        workspace.scrollTop = workspace.scrollHeight;
+        stack.quiet();
       });
     },
     { passive: false },
