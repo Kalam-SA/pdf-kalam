@@ -2167,5 +2167,7 @@
  "Delete comment": "Eliminar comentario",
  "Write a comment": "Escribe un comentario",
  "Comment text": "Texto del comentario",
- "Comment deleted. Undo brings it back.": "Comentario eliminado. Deshacer lo recupera."
+ "Comment deleted. Undo brings it back.": "Comentario eliminado. Deshacer lo recupera.",
+ "Signed in as {0}": "Has iniciado sesión como {0}",
+ "Signed out. PDF Kalam will ask for an account the next time you open it.": "Sesión cerrada. PDF Kalam te pedirá una cuenta la próxima vez que lo abras."
 }
