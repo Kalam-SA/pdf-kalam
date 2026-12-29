@@ -43,6 +43,27 @@ const click = async (x, y) => {
 const picture = (name) =>
   ps(`$s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${path.join(out, `${name}.png`)}'); $g.Dispose(); $b.Dispose()`);
 
+/** The colours of the system's buttons: the bar's grey, and Kalam's orange somewhere on it. */
+const colours = async (app, name) => {
+  await move(300, 500);
+  await wait(500);
+  const { content, scale } = await state(app);
+  const [x, y, w, h] = [content.x + content.width - 138, content.y + 2, 138, 40].map((n) => Math.round(n * scale));
+  const said = await ps(
+    `$b = New-Object System.Drawing.Bitmap ${w}, ${h}; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(${x}, ${y}, 0, 0, $b.Size); $c = @{}; for ($i = 0; $i -lt ${w}; $i++) { for ($j = 0; $j -lt ${h}; $j++) { $k = $b.GetPixel($i, $j).Name; $c[$k] = 1 + $c[$k] } }; $c.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 6 | ForEach-Object { "$($_.Name) $($_.Value)" }`,
+  );
+  console.log(name, said.join(', '));
+  assert.match(said[0], /^ff4a4b4c /, 'grey behind the buttons');
+  assert.ok(said.some((one) => one.startsWith('ffe86725 ')), 'orange signs');
+};
+/** A small picture of the screen, for who only has the log. */
+const preview = async (name) => {
+  const [text] = await ps(
+    `$b = New-Object System.Drawing.Bitmap '${path.join(out, `${name}.png`)}'; $s = New-Object System.Drawing.Bitmap $b, 1024, ([int](1024 * $b.Height / $b.Width)); $m = New-Object System.IO.MemoryStream; $s.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`,
+  );
+  for (let i = 0; i * 4000 < text.length; i++) console.log(`picture ${name} ${i} ${text.slice(i * 4000, (i + 1) * 4000)}`);
+};
+
 const doc = await PDFDocument.create();
 for (let i = 1; i <= 3; i++) doc.addPage([595, 842]).drawText(`Hoja ${i}`, { x: 60, y: 760, size: 30 });
 const file = path.join(work, 'Memoria de ejemplo.pdf');
@@ -82,6 +103,8 @@ let now = await state(app);
 console.log(JSON.stringify(now));
 await picture('1-pdf');
 assert.ok(now.maximized, 'it starts filling the screen');
+await colours(app, 'with a PDF');
+await preview('1-pdf');
 step('the window starts maximized');
 
 // A menu in the title bar answers to the mouse: that part of the bar does not move the window.
@@ -111,6 +134,7 @@ const buttonAt = async (fromRight) => {
 await click(...(await buttonAt(1)));
 now = await state(app);
 await picture('4-restaurada');
+await preview('4-restaurada');
 assert.ok(!now.maximized, 'the middle button restores it');
 const from = now.bounds;
 const strip = await page.locator('.tab-strip').boundingBox();
@@ -141,11 +165,14 @@ page = await app.firstWindow();
 await page.getByRole('heading', { name: 'PDF recientes' }).waitFor();
 await wait(2000);
 await picture('5-arranque');
+await colours(app, 'light theme');
+await preview('5-arranque');
 assert.ok((await state(app)).maximized);
 await app.evaluate(({ nativeTheme }) => (nativeTheme.themeSource = 'dark'));
 await wait(800);
 await picture('6-arranque-oscuro');
+await colours(app, 'dark theme');
 step('without a file it starts on the list of PDFs');
 await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
 shell.stdin.end();
-fs.rmSync(work, { recursive: true, force: true });
+fs.rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
