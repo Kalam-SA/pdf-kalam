@@ -8,13 +8,25 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const { _electron } = createRequire(path.join(root, 'app/package.json'))('@playwright/test');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-kalam-ocr-'));
+let round = 0;
 const shots = process.env.SHOTS;
 const exe = process.env.PDF_KALAM_EXE;
-const app = await _electron.launch({
-  executablePath: exe || createRequire(path.join(root, 'package.json'))('electron'),
-  args: [...(exe ? [] : [root]), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])],
-  env: { ...process.env, PDF_KALAM_DATA: path.join(work, 'datos') },
-});
+// In Windows, Playwright sometimes does not manage to attach to a program that did open.
+const open = async (tries) => {
+  try {
+    return await _electron.launch({
+      executablePath: exe || createRequire(path.join(root, 'package.json'))('electron'),
+      args: [...(exe ? [] : [root]), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])],
+      env: { ...process.env, PDF_KALAM_DATA: path.join(work, `datos${round++}`) },
+      timeout: 30000,
+    });
+  } catch (error) {
+    if (tries <= 1) throw error;
+    console.log('again:', error.message.split('\n')[0]);
+    return open(tries - 1);
+  }
+};
+const app = await open(4);
 const tab = async (match) => {
   for (let i = 0; i < 200; i++) {
     for (const one of app.windows())
@@ -50,9 +62,18 @@ await app.evaluate(({ dialog }, file) => {
 }, scan);
 await page.keyboard.press('Control+O');
 page = await tab((title) => title.includes('presupuesto'));
-console.log('several threads:', await page.evaluate(() => crossOriginIsolated && navigator.hardwareConcurrency));
-await page.getByRole('button', { name: /^(Scan & OCR|Escaneados y OCR)/ }).first().click();
-await page.getByText(/^(In this file…|En este archivo…)/).first().click();
+console.log(
+  'several threads:',
+  await page.evaluate(() => crossOriginIsolated && navigator.hardwareConcurrency),
+);
+await page
+  .getByRole('button', { name: /^(Scan & OCR|Escaneados y OCR)/ })
+  .first()
+  .click();
+await page
+  .getByText(/^(In this file…|En este archivo…)/)
+  .first()
+  .click();
 const start = Date.now();
 await page.locator('dialog[open] button.primary').first().click();
 const done = page.getByText(/^(Read|Leídas) \d+/);
@@ -64,9 +85,12 @@ if (shots) {
 }
 await page.locator('dialog[open] button.primary').first().click();
 await page.waitForTimeout(500);
-const read = await page.evaluate(() => [...document.querySelectorAll('.textLayer')].map((n) => n.textContent).join(' '));
+const read = await page.evaluate(() =>
+  [...document.querySelectorAll('.textLayer')].map((n) => n.textContent).join(' '),
+);
 console.log(read);
-for (const text of rows.flat().flatMap((cell) => cell.split(' '))) assert.ok(read.includes(text), `reads ${text}`);
+for (const text of rows.flat().flatMap((cell) => cell.split(' ')))
+  assert.ok(read.includes(text), `reads ${text}`);
 console.log('ok   the packaged app reads a tilted budget');
 app.process().kill();
 process.exit(0);
