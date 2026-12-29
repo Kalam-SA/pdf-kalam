@@ -32,3 +32,6 @@ screen/
 
 # Los modelos del OCR, que se descargan al compilar
 app/vendor/ocr-models/
+
+# Ajustes que escribe scripts/dist.mjs mientras compila
+build/.dist-*.json

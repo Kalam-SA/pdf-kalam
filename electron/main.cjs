@@ -17,6 +17,8 @@ const ORIGIN = 'app://pdf';
 function portableData() {
   if (process.env.PDF_KALAM_DATA) return process.env.PDF_KALAM_DATA;
   if (!app.isPackaged) return null;
+  // Installed for everybody (build/installer.nsh leaves this file): each person has their own data.
+  if (fs.existsSync(path.join(process.resourcesPath, 'instalado'))) return null;
   // The single-file program unpacks itself into a temporary folder and says where it came from.
   const home = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
   const folder = path.join(home, 'PDF_KALAM-datos');

@@ -15,7 +15,7 @@
     "brand": "electron scripts/icons.mjs && electron scripts/splash.mjs",
     "build:signer": "node scripts/signer.mjs",
     "build:printer": "node scripts/printer.mjs",
-    "dist": "npm run build:app && npm run build:signer && npm run build:printer && node scripts/portable.mjs && electron-builder --win portable zip --x64"
+    "dist": "npm run build:app && npm run build:signer && npm run build:printer && node scripts/dist.mjs"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -30,6 +30,19 @@
     "electronLanguages": ["es", "en-US"],
     "directories": { "app": ".", "output": "release", "buildResources": "build" },
     "win": { "icon": "build/icon.ico", "artifactName": "PDF_KALAM-${version}-carpeta.${ext}" },
-    "portable": { "artifactName": "PDF_KALAM-${version}-portable.exe", "unpackDirName": true, "splashImage": "build/splash.bmp" }
+    "portable": { "artifactName": "PDF_KALAM-${version}-portable.exe", "unpackDirName": true, "splashImage": "build/splash.bmp" },
+    "nsis": {
+      "artifactName": "PDF_KALAM-${version}-instalador.exe",
+      "oneClick": true,
+      "perMachine": true,
+      "packElevateHelper": false,
+      "runAfterFinish": false,
+      "differentialPackage": false,
+      "include": "build/installer.nsh",
+      "installerLanguages": ["es_ES"],
+      "language": "3082",
+      "uninstallDisplayName": "${productName}"
+    },
+    "publish": null
   }
 }

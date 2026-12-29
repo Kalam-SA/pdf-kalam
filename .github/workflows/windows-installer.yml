@@ -1,0 +1,49 @@
+# Installs, updates and removes the program in a real Windows. The installer that people get is
+# built on Linux, so that one is tried, with the settings of a made-up company.
+name: Windows installer
+on:
+  push:
+    paths: ['build/installer.nsh', 'build/predeterminada.xml', 'scripts/dist.mjs', 'scripts/installer.mjs', 'tests/windows-installer.ps1', '.github/workflows/windows-installer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # A failed try is seen in the job and its log, but does not fail the run: GitHub writes to
+  # people about failed runs, and these are tries made while working.
+  build:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -yq mono-mcs libmono-system-web-extensions4.0-cil
+      - run: npm install && npm --prefix app ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - run: npm run build:app && npm run build:signer && npm run build:printer
+      - run: |
+          mkdir /tmp/empresa && echo '{"name":"Empresa de prueba"}' > /tmp/empresa/empresa.json
+          PDF_KALAM_COMPANY=/tmp/empresa node scripts/dist.mjs nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: release/*-instalador.exe
+          compression-level: 0
+          retention-days: 1
+  install:
+    needs: build
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: installer
+      - run: powershell -ExecutionPolicy Bypass -File tests/windows-installer.ps1 (Get-Item installer/*.exe).FullName
+      - if: failure()
+        run: echo "::warning::TEST FAILED, see the log of this job"
