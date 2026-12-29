@@ -175,4 +175,10 @@ await colours(app, 'dark theme');
 step('without a file it starts on the list of PDFs');
 await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
 shell.stdin.end();
-fs.rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+// Windows holds on to the program's files for a while after it ends. What was tried has passed by
+// now, and leaving a temporary folder behind is no failure.
+try {
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+} catch (error) {
+  console.log('left behind:', error.path);
+}
