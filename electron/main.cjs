@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const certificates = require('./certificates.cjs');
+const person = require('./person.cjs');
 const printing = require('./printing.cjs');
 const { Files, describe } = require('./files.cjs');
 const { Tabs } = require('./tabs.cjs');
@@ -161,6 +162,10 @@ answer('set-language', (_win, chosen, tab) => {
   fs.writeFileSync(settingsFile, JSON.stringify({ ...readSettings(), language: chosen }, null, 1));
   tabs.reload(tab);
 });
+ipcMain.on('account', (event) => {
+  event.returnValue = person.account();
+});
+answer('person', () => person.fullName());
 ipcMain.on('language', (event) => {
   event.returnValue = getLanguage();
 });
@@ -274,6 +279,9 @@ async function serve(request) {
     const headers = new Headers(response.headers);
     headers.set('Content-Security-Policy', POLICY);
     headers.set('X-Content-Type-Options', 'nosniff');
+    // A page isolated from others may use several threads, which text recognition does.
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
     if (/\.wasm$/.test(file)) headers.set('Content-Type', 'application/wasm');
     if (/\.m?js$/.test(file)) headers.set('Content-Type', 'text/javascript');
     return new Response(response.body, { status: response.status, headers });

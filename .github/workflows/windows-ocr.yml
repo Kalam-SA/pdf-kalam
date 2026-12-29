@@ -1,0 +1,32 @@
+# Tries text recognition in a real Windows, with the app packaged as people get it.
+name: Windows OCR
+on:
+  push:
+    paths:
+      - 'app/src/ocr-*.js'
+      - 'app/src/core/ocr*.js'
+      - 'app/scripts/ocr-models.mjs'
+      - 'tests/windows-ocr.mjs'
+      - '.github/workflows/windows-ocr.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ocr:
+    runs-on: windows-latest
+    # A failed try is seen in the job and its log, but does not fail the run: GitHub writes to
+    # people about failed runs, and these are tries made while working.
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npm --prefix app ci && npm run build:app
+      - run: mkdir -Force build/signer, build/printer; npx electron-builder --win dir --x64 --publish never
+      - run: node tests/windows-ocr.mjs
+        env:
+          PDF_KALAM_EXE: ${{ github.workspace }}\release\win-unpacked\PDF Kalam.exe
+      - if: failure()
+        run: echo "::warning::TEST FAILED, see the log of this job"

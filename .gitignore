@@ -29,3 +29,6 @@ build/printer-linux/
 # Lo que imprime tests/windows-printing.mjs
 printed/
 screen/
+
+# Los modelos del OCR, que se descargan al compilar
+app/vendor/ocr-models/

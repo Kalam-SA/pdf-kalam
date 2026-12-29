@@ -14,15 +14,27 @@ import {
 } from '../src/core/ocr.js';
 import { pageSource, setPageSource } from '../src/core/text-edit.js';
 import { createOcrEngine } from '../src/ocr-engine.js';
+import { createRecognizer, readingOrder } from '../src/core/ocr-recognizer.js';
 import { autotagDocument } from '../src/core/autotag.js';
 
 const fontFile = new URL('../public/fonts/NotoSans-Regular.ttf', import.meta.url);
 // Canvas text is drawn in the bundled face: a CI machine may have no system font for 'sans-serif',
 // which then draws nothing.
 GlobalFonts.registerFromPath(fileURLToPath(fontFile), 'OCR Test Sans');
-const langPath = fileURLToPath(
-  new URL('../node_modules/@tesseract.js-data/eng/4.0.0_best_int', import.meta.url),
-);
+const model = (name) => readFile(new URL(`../vendor/ocr-models/${name}`, import.meta.url));
+/** What the worker does in a browser, in place. */
+async function load() {
+  const { InferenceSession, Tensor } = await import('onnxruntime-web');
+  return createRecognizer({
+    Tensor,
+    detection: await InferenceSession.create(await model('detection.onnx')),
+    recognition: await InferenceSession.create(await model('recognition.onnx')),
+    characters: await readFile(
+      new URL('../vendor/ocr-models/characters.txt', import.meta.url),
+      'utf8',
+    ),
+  });
+}
 let fontBytes;
 beforeEach(async () => {
   fontBytes ??= await readFile(fontFile);
@@ -30,7 +42,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const engine = createOcrEngine({ langPath });
+const engine = createOcrEngine({ load });
 afterAll(() => engine.terminate());
 
 async function open(bytes) {
@@ -159,16 +171,14 @@ describe('OCR end to end', () => {
     const job = engine.recognize(canvas, { signal: controller.signal });
     controller.abort();
     await expect(job).rejects.toMatchObject({ name: 'AbortError' });
-    const again = await engine.recognize(canvas.toBuffer('image/png'));
+    const again = await engine.recognize(canvas);
     expect(again.text.trim()).toBe('Cancel and retry');
     expect([again.width, again.height]).toEqual([600, 120]);
   }, 120000);
 
-  // A model that did not load (offline) left tesseract.js's new worker pending, and the
-  // recognition with it, for good; a core that did not load read "failed: undefined".
   it('says when the recognizer cannot start, instead of waiting for good', async () => {
     const missing = createOcrEngine({
-      langPath: fileURLToPath(new URL('./fixtures/no-such-model/', import.meta.url)),
+      load: () => model('no-such-model.onnx'),
     });
     try {
       const canvas = createCanvas(40, 20);
@@ -179,6 +189,81 @@ describe('OCR end to end', () => {
       await missing.terminate();
     }
   }, 60000);
+
+  it('reads Spanish, prices and codes, on tilted and colored lines of a table', async () => {
+    const canvas = createCanvas(1700, 700);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, 1700, 700);
+    context.rotate(0.02);
+    context.font = "34px 'OCR Test Sans'";
+    const rows = [
+      ['Capítulo 02. Albañilería y señalización'],
+      ['02.01', 'Hormigón de limpieza en zanjas', '348,60', '9,47', '3.301,24'],
+      ['02.02', 'Tubería de evacuación Ø110', '62,40', '38,12', '2.378,69'],
+    ];
+    for (const [i, row] of rows.entries()) {
+      context.fillStyle = i ? '#111' : '#E86725';
+      for (const [k, text] of row.entries())
+        context.fillText(text, [80, 230, 960, 1180, 1400][k], 120 + i * 90);
+    }
+    const { lines } = await engine.recognize(canvas);
+    expect(lines.map((line) => line.text)).toEqual(rows.map((row) => row.join(' ')));
+  }, 120000);
+
+  it('finds no words in a picture without text', async () => {
+    const canvas = createCanvas(600, 400);
+    const context = canvas.getContext('2d');
+    for (let i = 0; i < 60; i++) {
+      context.fillStyle = `hsl(${i * 37} 50% ${20 + (i % 7) * 10}%)`;
+      context.beginPath();
+      context.arc((i * 97) % 600, (i * 53) % 400, 15 + (i % 9) * 6, 0, 7);
+      context.fill();
+    }
+    expect((await engine.recognize(canvas)).words).toEqual([]);
+  }, 120000);
+});
+
+describe('reading order', () => {
+  const piece = (text, x0, cy, x1, height = 20) => ({
+    text,
+    x0,
+    x1,
+    cy,
+    cx: (x0 + x1) / 2,
+    height,
+  });
+  const read = (pieces, slope) =>
+    readingOrder(pieces, slope).map((row) => row.map((one) => one.text).join(' '));
+
+  it('keeps the cells of a table row together', () => {
+    const cells = [0, 1, 2, 3, 4].flatMap((i) => [
+      piece(`${i}a`, 0, i * 30, 60),
+      piece(`${i}b`, 100, i * 30 + 3, 700),
+      piece(`${i}c`, 800, i * 30, 860),
+    ]);
+    expect(read(cells.toReversed())).toEqual([0, 1, 2, 3, 4].map((i) => `${i}a ${i}b ${i}c`));
+  });
+
+  it('reads two columns of text one after the other, under their title', () => {
+    const lines = [0, 1, 2, 3, 4].flatMap((i) => [
+      piece(`L${i}`, 0, 60 + i * 30, 400),
+      piece(`R${i}`, 450, 60 + i * 30, 850),
+    ]);
+    expect(read([...lines, piece('Title', 100, 0, 750)])).toEqual([
+      'Title',
+      ...[0, 1, 2, 3, 4].map((i) => `L${i}`),
+      ...[0, 1, 2, 3, 4].map((i) => `R${i}`),
+    ]);
+  });
+
+  it('follows the tilt of the page', () => {
+    const rows = [0, 1].flatMap((i) => [
+      piece(`${i}a`, 0, i * 30, 60),
+      piece(`${i}b`, 1000, i * 30 + 36, 1060),
+    ]);
+    expect(read(rows, 0.036)).toEqual(['0a 0b', '1a 1b']);
+  });
 });
 
 /** A synthetic result: words in image pixels on a `width` x `height` render. */

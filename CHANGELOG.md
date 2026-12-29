@@ -2,6 +2,31 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.8.4 (29 de diciembre de 2026)
+
+- Los comentarios se escriben, se cambian de color, se responden y se borran en el propio panel de
+  comentarios. Se guardan al pulsar fuera; Esc deja el texto como estaba.
+- Al pulsar una nota o un resaltado en la página se abre su comentario en el panel. Las notas nuevas
+  también se escriben ahí, y a los resaltados se les puede poner texto.
+- Al pasar el ratón por un comentario de la lista salen los botones de responder y borrar.
+- En formas y cuadros de texto, el cuadro de abajo a la izquierda queda para el grosor, el tamaño,
+  el relleno y la opacidad.
+- Los comentarios van firmados con el nombre completo de la persona en Windows o, si su cuenta no lo
+  tiene, con el de usuario. Antes ponía «Local workspace».
+- Exportar a Word reconoce las tablas de Word, las que solo tienen líneas entre filas y las columnas
+  de Presto, con sus colores, bordes, fuentes y casillas.
+- Exportar a Excel saca una sola hoja con las columnas alineadas, y los importes y fechas escritos a
+  la española («1.234,56», «12,50 €») son números y fechas de verdad.
+- Exportar a PowerPoint conserva la altura de las filas y ya no pisa unos textos con otros.
+- Un plano se exporta como imagen de su página: antes se perdía el dibujo.
+- Se quita la exportación a RTF: Word cubre lo mismo y sale mejor.
+- El reconocimiento de texto (OCR) usa un motor nuevo, PP-OCRv6, que lee mucho mejor las tablas, los
+  importes, los códigos y las páginas torcidas o fotografiadas. Funciona en el equipo, sin enviar nada
+  fuera, y va dentro del programa.
+- Ya no inventa palabras en las fotos.
+- Al terminar, una ventana dice cuántas palabras ha leído y qué se puede hacer con ellas, con botones
+  para copiar el texto y para buscar en el PDF.
+
 ## 0.8.3 (29 de diciembre de 2026)
 
 - Al escribir o modificar un texto hay un botón de enlace, junto a negrita y cursiva. El enlace va

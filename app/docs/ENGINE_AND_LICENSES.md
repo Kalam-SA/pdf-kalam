@@ -57,15 +57,15 @@ If GPL redistribution is unacceptable for a given deployment, PDF.js can be buil
 
 ## On-device OCR
 
-Scan & OCR uses **tesseract.js 7.0.0** with **tesseract.js-core 7.0.0** (both Apache-2.0), the WebAssembly build of the Tesseract OCR engine. Recognition runs in a Web Worker on the device; page images never leave it and nothing is fetched from a CDN at runtime. `vite.config.js` serves the assets from `ocr/` beside the app during development and copies them into `dist/ocr/` at build time:
+Scan & OCR uses the **PP-OCRv6 small** models of the PaddleOCR project (Apache-2.0) on **ONNX Runtime Web 1.31.1** (MIT). Recognition runs in a Web Worker (`src/ocr-worker.js`) on the device; page images never leave it and nothing is fetched from a CDN at runtime. `src/core/ocr-recognizer.js` prepares the images and turns the models' output into words. `vite.config.js` serves the assets from `ocr/` beside the app during development and copies them into `dist/ocr/` at build time:
 
-- `ocr/worker.min.js`: the tesseract.js worker bundle.
-- `ocr/core/tesseract-core-{relaxedsimd-lstm,simd-lstm,lstm}.wasm.js`: the three LSTM-only cores. The worker picks one based on the browser's WebAssembly SIMD support. The legacy-engine cores are not shipped because the app always runs the LSTM engine.
-- `ocr/lang/eng.traineddata.gz`: the English model, Tesseract's `tessdata_best_int` 4.0.0 (Apache-2.0, packaged as `@tesseract.js-data/eng` 1.0.0). It is close to `tessdata_best` in accuracy and much smaller. The model is fetched gzip-compressed and inflated in the worker. It is not cached in IndexedDB, so the browser's HTTP cache is the only copy.
+- `ocr/detection.onnx` and `ocr/recognition.onnx`: the model that finds lines of text and the one that reads them. `scripts/ocr-models.mjs` takes them, at build time, from the `rapidocr` 3.10.1 package on PyPI, pinned by its SHA-256; they are not in the repository because of their size (31 MB).
+- `ocr/characters.txt`: the characters the second model tells apart, from its metadata. The app lets through only those of Latin-script documents.
+- `ocr/ort-wasm-simd-threaded.{mjs,wasm}`: the WebAssembly runtime. It uses up to four threads when the page is cross-origin isolated, as in the desktop app, and one otherwise, which is about three times slower.
 
-The cores statically link Leptonica, libpng, zlib, libjpeg, LibTIFF and libwebp. Their notices, the worker bundle's embedded notices, and the model's provenance are in `public/THIRD_PARTY_NOTICES.txt`.
+The notices of the runtime, of the libraries it links, and of the models are in `public/THIRD_PARTY_NOTICES.txt`.
 
-`src/core/ocr.js` writes recognized words as an invisible text layer (render mode 3) in its own content stream inside a `/PuterOCR` marked-content sequence. Each word is its own text item, horizontally scaled to its box on the image, so search and selection line up with the scan. Running OCR again replaces the layer, and the layer can be removed without touching the rest of the page. Only English is bundled. Other languages need their own `*.traineddata.gz` under `ocr/lang/`.
+`src/core/ocr.js` writes recognized words as an invisible text layer (render mode 3) in its own content stream inside a `/PuterOCR` marked-content sequence. Each word is its own text item, horizontally scaled to its box on the image, so search and selection line up with the scan. Running OCR again replaces the layer, and the layer can be removed without touching the rest of the page.
 
 ## Notice regeneration
 

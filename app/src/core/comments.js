@@ -128,6 +128,8 @@ export async function collectComments(pdf, { isCurrent = () => true } = {}) {
         author: String(a.titleObj?.str ?? a.title ?? '').trim(),
         date: parsePdfDate(a.modificationDate) || parsePdfDate(a.creationDate),
         hex: toHex(a.color),
+        // Locked or read-only: it is not deleted.
+        locked: !!(a.annotationFlags & (64 | 128)),
         rect: a.rect ? Array.from(a.rect) : null,
         ...threads.of(a.id),
       });
