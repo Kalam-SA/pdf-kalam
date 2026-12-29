@@ -2,6 +2,15 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.8.0 (29 de diciembre de 2026)
+
+- Las tablas con bordes se editan celda a celda. El texto se ajusta al ancho de su celda, sin
+  invadir la de al lado, y sigue a la izquierda, centrado o a la derecha, como estaba.
+- Si lo escrito no cabe en la altura de la celda, lo avisa en el panel. Las filas no crecen.
+- Los párrafos de Word se cogen enteros aunque tengan símbolos como «€» o «ª». Antes se partían en
+  esas líneas.
+- Lo que se escribe al final de un párrafo de Word conserva su tamaño y su color.
+
 ## 0.7.4 (29 de diciembre de 2026)
 
 - La pestaña activa toma el color del tema, claro u oscuro, como el resto del programa. La barra de

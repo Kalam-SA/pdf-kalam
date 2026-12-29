@@ -28,6 +28,7 @@ import {
   nameInFontFile,
 } from './installed-fonts.js';
 import { readParagraphData } from './paragraph-data.js';
+import { findCells } from './text-table.js';
 import { retainCryptFilter, withoutCryptFilter } from './stream-filters.js';
 
 const identity = [1, 0, 0, 1, 0, 0];
@@ -628,10 +629,18 @@ export async function inspectText(doc, index, pdfPage, OPS, layers) {
   if (!found) return [];
   const layout = editableLayout(source, decoded, found);
   const better = layout && textRuns(doc, index, layout.source, layout.decoded);
-  if (!better) return found;
-  const written = { from: source, to: layout.source };
-  for (const run of better) run.layout = written;
-  return better;
+  const runs = better || found;
+  if (better) {
+    const written = { from: source, to: layout.source };
+    for (const run of better) run.layout = written;
+  }
+  try {
+    findCells(runs, list, (properties) => !layers || layers.isVisible(properties));
+  } catch {
+    // Without its tables, the page's text is still edited line by line.
+    for (const run of runs) run.cell = null;
+  }
+  return runs;
 }
 
 /**

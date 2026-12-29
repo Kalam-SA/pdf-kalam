@@ -222,7 +222,7 @@ const lightness = (hex) => {
 /* ---------------------------------------------------------------- page reading */
 
 /** Walk the operator list for text colours, rules, filled boxes and image placements. */
-function walkOperators(list, view, visible = () => true) {
+export function walkOperators(list, view, visible = () => true) {
   const runs = [],
     rules = [],
     fills = [],

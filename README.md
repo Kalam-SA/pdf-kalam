@@ -61,6 +61,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/windows-certificates.mjs # firma con certificados del almacén (en Linux, con mono)
     node tests/printing.mjs # ventana de impresión, con impresoras simuladas
     node tests/fonts.mjs   # fuentes al editar texto
+    node tests/tables.mjs  # tablas, celda a celda
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
     npm run dist       # genera el .exe portable y el .zip en release/

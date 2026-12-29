@@ -8,8 +8,8 @@ export const paragraphVector = (m, [x, y]) => [m[0] * x + m[2] * y, m[1] * x + m
  * Frame: origin delta, width vector, leading vector, all relative to the first run's CTM.
  * Items: 1 consumes a glyph run, 2 an empty base-font run, 0 an empty hard-break run;
  * -1 is a legacy unformatted hard break, -2 an automatic wrap, [x,y] a geometric space.
- * Optional Style bits: underline (1), strikethrough (2), an unwrapped text box (4), and
- * justified lines (8). Optional Indent: how far in the first line starts, as a fraction of the
+ * Optional Style bits: underline (1), strikethrough (2), an unwrapped text box (4), justified
+ * lines (8), and lines centred (16) or ended at the right (32) of the width. Optional Indent: how far in the first line starts, as a fraction of the
  * width.
  */
 export function readParagraphData(args) {
@@ -39,7 +39,7 @@ export function readParagraphData(args) {
     (values.Style.type !== 'number' ||
       !Number.isInteger(values.Style.value) ||
       values.Style.value < 0 ||
-      values.Style.value > 15)
+      values.Style.value > 63)
   )
     return null;
   if (
@@ -74,13 +74,22 @@ export function readParagraphData(args) {
       strikethrough: Boolean(values.Style.value & 2),
       line: Boolean(values.Style.value & 4),
       justify: Boolean(values.Style.value & 8),
+      ...(values.Style.value & 48 && {
+        side: values.Style.value & 16 ? 'center' : 'right',
+      }),
     }),
     ...(values.Indent?.value && { indent: values.Indent.value }),
   };
 }
 
-export function textStyleBits({ underline, strikethrough, line, justify }) {
-  return (underline ? 1 : 0) | (strikethrough ? 2 : 0) | (line ? 4 : 0) | (justify ? 8 : 0);
+export function textStyleBits({ underline, strikethrough, line, justify, side }) {
+  return (
+    (underline ? 1 : 0) |
+    (strikethrough ? 2 : 0) |
+    (line ? 4 : 0) |
+    (justify ? 8 : 0) |
+    (side === 'center' ? 16 : side === 'right' ? 32 : 0)
+  );
 }
 
 export function writeParagraphData(frame, items, style, indent = 0) {

@@ -1959,6 +1959,7 @@
  "Enter the email address to link to.": "Escribe la dirección de correo del enlace.",
  "Enter the phone number to link to.": "Escribe el número de teléfono del enlace.",
  "Choose the area that should be a link.": "Elige la zona que debe ser un enlace.",
+ "This text no longer fits in its cell. Shorten it or make it smaller.": "Este texto ya no cabe en su celda. Acórtalo o reduce el tamaño.",
  "Move text": "Mover texto",
  "Drag to move. Arrow keys move 1 pt; Shift moves 10 pt. Enter or F2 edits the text; Delete removes it.": "Arrastra para mover. Las flechas mueven 1 pt; con Mayús, 10 pt. Intro o F2 edita el texto; Supr lo elimina.",
  "Text {0} in points": "Posición {0} del texto en puntos",

@@ -5,8 +5,9 @@
  *
  * - A table row shown as one string, its columns set apart by jumps inside it, becomes a string
  *   per column. Edited as one, the jumps turned into spaces and the columns were lost.
- * - A line clipped to its own box loses the clip, which hid nothing. With it, the lines of a
- *   paragraph could not be joined, and whatever was added beyond the box did not show.
+ * - A line clipped to its own box, or a table cell clipped to its own (Word), loses the clip,
+ *   which hid nothing. With it, the lines of a paragraph could not be joined, and whatever was
+ *   added beyond the box did not show.
  *
  * Nothing changes in the PDF until its text is edited: see `writeLayout`.
  */
@@ -110,7 +111,10 @@ function fits(run, box) {
   const m = run.transform,
     size = Math.hypot(m[2], m[3]),
     spare = size * 0.12,
-    end = run.advance / run.state.size;
+    // The spaces a text ends with show nothing beyond the box.
+    space = run.widths.get(' ')?.width || 0,
+    trailing = run.text.length - run.text.trimEnd().length,
+    end = Math.max(0, run.advance / run.state.size - trailing * space);
   return [
     [0, 0],
     [end, 0],
@@ -138,15 +142,23 @@ export function idleClips(commands, runs) {
     if (!outline.length || !['W', 'W*'].includes(commands[at]?.op) || commands[at + 1]?.op !== 'n')
       continue;
     const inside = [];
-    let end = at + 2;
-    for (; TEXT_ONLY.has(commands[end]?.op); end++) {
+    let end = at + 2,
+      depth = 0;
+    for (; ; end++) {
+      const op = commands[end]?.op;
+      if (op === 'q') depth++;
+      else if (op === 'Q' && depth) depth--;
+      // A clip within this one may clip more, never less.
+      else if (!TEXT_ONLY.has(op) && !OUTLINE.has(op) && !['W', 'W*', 'n'].includes(op)) break;
       if (['Tj', 'TJ', "'", '"'].includes(commands[end].op))
         inside.push(starts.get(commands[end].start));
     }
     if (commands[end]?.op !== 'Q' || !inside.length || inside.some((run) => !run?.editable))
       continue;
-    const box = clipBox(outline, inside[0].state.ctm);
-    if (box && inside.every((run) => fits(run, box)))
+    // Spaces, and the moves that an edited text leaves behind, show nothing.
+    const shown = inside.filter((run) => run.text.trim());
+    const box = shown.length ? clipBox(outline, shown[0].state.ctm) : null;
+    if (!shown.length || (box && shown.every((run) => fits(run, box))))
       found.push({ start: outline[0].start, end: commands[at + 1].end });
   }
   return found;

@@ -101,6 +101,9 @@ export function textLineInput(group) {
     // line that ends the paragraph or a hard break stays at its natural spacing.
     if (group.paragraph.align === 'justify')
       Object.assign(input.style, { textAlign: 'justify', textJustify: 'inter-word' });
+    // The text of a table cell keeps its side of the cell.
+    if (['center', 'right'].includes(group.paragraph.align))
+      input.style.textAlign = group.paragraph.align;
     input.exportLayout = () => paragraphLayout(input, segments, group);
   }
   /** Style each fragment; returns the faces previewing glyphs its font lacks. */

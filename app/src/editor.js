@@ -6579,6 +6579,11 @@ export function createEditor({
       }
     });
     const error = el('p', { class: 'text-edit-error', role: 'alert', hidden: true });
+    const cellNote = el(
+      'p',
+      { class: 'text-cell-note', role: 'status', hidden: true },
+      'This text no longer fits in its cell. Shorten it or make it smaller.',
+    );
     const panel = el(
       'div',
       { class: 'text-edit-actions', role: 'group', 'aria-label': 'Text properties' },
@@ -6596,12 +6601,14 @@ export function createEditor({
           { 'aria-label': 'Delete text' },
         ),
       ),
+      cellNote,
       error,
     );
     textEdit = {
       input,
       panel,
       error,
+      cellNote,
       run,
       direction: reading?.direction,
       editing,
@@ -6854,6 +6861,19 @@ export function createEditor({
     edit.fontControl?.sync([...fallbacks, face]);
     const richLayout = edit.input.measureLayout?.();
     if (richLayout) {
+      const { room, lines: drawn } = edit.run.paragraph || {};
+      if (room !== undefined) {
+        // A cell does not grow: say when more lines were typed than there is room for.
+        const rows = richLayout.lineOffsets || [0];
+        const unit =
+          (Math.hypot(edit.run.transform[2], edit.run.transform[3]) * edit.size) /
+          edit.run.state.size;
+        edit.cellNote.hidden = !(
+          rows.length > drawn.length &&
+          (rows.at(-1) + 0.15) * unit > room &&
+          !edit.offset.some(Boolean)
+        );
+      }
       const shift = box.size * edit.run.ascent - richLayout.baseline;
       Object.assign(edit.input.style, {
         left: `${box.x + transform.c * shift}px`,
