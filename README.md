@@ -31,8 +31,15 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
   `PDF_KALAM-firma.exe` (código en `signer/`), un programa aparte con nombre propio. Si Redtrust
   limita qué programas usan un certificado, ese es el que hay que autorizar.
 - Al validar una firma se pregunta a Windows si confía en quien emitió el certificado; el original
-  no reconocía a ninguna autoridad. Para completar la cadena, Windows puede consultar por internet
-  a la autoridad emisora. No se comprueba si el certificado está revocado.
+  no reconocía a ninguna autoridad. Para esto no se visita ninguna dirección de las que vienen
+  escritas en el certificado, que en un PDF malicioso podrían ser de cualquiera. Windows sí puede
+  pedir a Microsoft su lista de autoridades raíz.
+- Si Windows confía en el emisor, y solo entonces, le pregunta por internet si el certificado está
+  revocado (`PDF_KALAM-firma revocation`). Sin respuesta en unos 12 segundos, la firma sigue siendo
+  válida, con «Revocación sin comprobar». Se apaga en Ajustes (`checkRevocation` en
+  `PDF_KALAM-datos/ajustes.json`). Una revocación posterior a la firma solo se perdona si un sello
+  de tiempo de confianza demuestra la fecha. No se leen los datos de revocación que algunos PDF
+  llevan dentro (LTV). `tests/windows-revocation.mjs` lo prueba en un Windows de verdad.
 - Impresión propia (`app/src/print-dialog.js` y `app/src/core/print-layout.js`), a través de
   `PDF_KALAM-impresion.exe` (código en `printer/`), que habla con el controlador de cada impresora
   y dibuja las páginas con [PDFium](https://pdfium.googlesource.com/pdfium/) (Apache-2.0 y BSD).
@@ -64,6 +71,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/tables.mjs  # tablas, celda a celda
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
+    node tests/windows-revocation.mjs # certificados revocados; solo en Windows (GitHub Actions)
     npm run dist       # genera el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.

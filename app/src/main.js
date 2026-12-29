@@ -353,7 +353,7 @@ function revocationChoice() {
   return el(
     'div',
     {},
-    el('label', { class: 'checkbox-row' }, box, 'Check whether signers’ certificates have been revoked'),
+    el('label', { class: 'checkbox-row' }, el('span', {}, 'Check whether signers’ certificates have been revoked'), box),
     el(
       'p',
       { class: 'muted' },

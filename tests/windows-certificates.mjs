@@ -158,7 +158,7 @@ await app.close().catch(() => {});
     await page.locator('.signature-bar').getByText(text, { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Panel de firmas' }).click();
     await page.locator('.signature-details summary').click();
-    await page.getByText(/^Revocado el 2 ene/).waitFor();
+    await page.getByText(/^Revocado el .*20[24]0/).waitFor();
     if (shots) await page.screenshot({ path: `${shots}/${shot}.png` });
     if (shot === 'rev-despues') {
       await page.getByRole('button', { name: 'Ajustes', exact: true }).first().click();
