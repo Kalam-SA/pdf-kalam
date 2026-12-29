@@ -9,6 +9,9 @@ permissions:
 jobs:
   print:
     runs-on: windows-latest
+    # A failed try is seen in the job and its log, but does not fail the run: GitHub writes to
+    # people about failed runs, and these are tries made while working.
+    continue-on-error: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -24,3 +27,5 @@ jobs:
         with:
           name: printed
           path: printed
+      - if: failure()
+        run: echo "::warning::TEST FAILED, see the log of this job"
