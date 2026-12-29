@@ -1,8 +1,9 @@
 /**
  * SpreadsheetML (XLSX) from an export document model (see export-layout.js).
  *
- *   writeXlsx(model, { singleSheet, title, author, signal }) -> Promise<Uint8Array>
- *   parseCellValue(text) -> { type: 'n', value, format } | { type: 's', value }
+ *   writeXlsx(model, { singleSheet, sheetName, lang, title, author, signal }) -> Promise<Uint8Array>
+ *   parseCellValue(text, { comma }) -> { type: 'n', value, format } | { type: 's', value }
+ *   decimalComma(model, lang) -> whether the document writes 1.234,56 rather than 1,234.56
  *
  * One worksheet per page (or one sheet for the whole document). Detected tables keep their
  * rows and columns (with merged cells for spanning headers); other text takes one row per
@@ -18,7 +19,7 @@ import {
   documentProperties,
   CORE_TYPES,
 } from './ooxml-zip.js';
-import { textOf } from './export-layout.js';
+import { gapsBetween, textOf } from './export-layout.js';
 
 const MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -33,10 +34,31 @@ const serial = (y, m, d) => {
 };
 
 /** A cell's typed value: numbers (with currency, percent, negatives in parentheses) and dates. */
-export function parseCellValue(text) {
+export function parseCellValue(text, { comma = false } = {}) {
   const raw = String(text ?? '').trim();
   if (!raw) return { type: 's', value: '' };
   let t = raw.replace(/−/g, '-').replace(/\s+/g, ' ');
+  if (comma) {
+    // Day first, as wherever the comma is the decimal sign.
+    const d = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})$/.exec(t);
+    if (d && (d[3].length === 4 || (d[1].length === 2 && d[2].length === 2))) {
+      const v = serial(d[3].length === 2 ? 2000 + +d[3] : +d[3], +d[2], +d[1]);
+      return v == null
+        ? { type: 's', value: raw }
+        : {
+            type: 'n',
+            value: v,
+            format: d[3].length === 2 ? 'dd/mm/yy' : 'dd/mm/yyyy',
+          };
+    }
+    // Read on as if written with a decimal point: 1.234,56 as 1,234.56. An amount below one with
+    // a point (0.70) is one too; other points that do not part thousands are codes (1.10).
+    if (!/^\(?-?0\.\d+\)?\s?%?$/.test(t)) {
+      if (/\d\.\d/.test(t) && !/(?<![\d.])[1-9]\d{0,2}(\.\d{3})+(?![\d.])/.test(t))
+        return { type: 's', value: raw };
+      t = t.replace(/[.,]/g, (sign) => (sign === ',' ? '.' : ','));
+    }
+  }
   // Dates.
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
   if (m) {
@@ -101,6 +123,15 @@ export function parseCellValue(text) {
       t = p[1].trim();
     }
   }
+  // The euro is usually written after the amount.
+  let after = '';
+  const e = /^(.*\d)\s?([€£$])$/.exec(t);
+  if (e && !currency && !percent) {
+    after = e[2];
+    t = e[1];
+  }
+  // "0,750" parts no thousands: it is a decimal written the other way.
+  if (/^0,\d+$/.test(t)) return { type: 's', value: raw };
   if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$|^\.\d+$/.test(t)) return { type: 's', value: raw };
   const digits = t.replace(/[,.]/g, '');
   if (digits.length > 15 || (/^0\d/.test(t) && !t.includes('.'))) return { type: 's', value: raw };
@@ -114,6 +145,9 @@ export function parseCellValue(text) {
     value /= 100;
     format = `0${zeros}%`;
     if (parens) format += `;(0${zeros}%)`;
+  } else if (after) {
+    format = `#,##0${zeros}\\ "${after}"`;
+    if (parens) format += `;(#,##0${zeros}\\ "${after}")`;
   } else if (currency) {
     const symbol = currency === '$' ? '\\$' : `"${currency}"`;
     format = `${symbol}#,##0${zeros}`;
@@ -128,6 +162,26 @@ export function parseCellValue(text) {
     value: Number(value.toFixed(Math.min(15, decimals + (percent ? 2 : 0)))),
     format,
   };
+}
+
+/** Whether the document writes decimals with a comma: as most of its amounts do, or its language. */
+export function decimalComma(model, lang = '') {
+  let comma = 0,
+    point = 0;
+  const count = (runs) => {
+    for (const [amount] of plain(runs).matchAll(/(?<![\d.,/])\d[\d.,]*\d(?![\d/])/g)) {
+      if (/^\d{1,3}(\.\d{3})+,\d+$|^\d+,(\d{1,2}|\d{4,})$|^0,\d+$/.test(amount)) comma++;
+      else if (/^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+\.(\d{1,2}|\d{4,})$/.test(amount)) point++;
+    }
+  };
+  for (const page of model.pages)
+    for (const block of page.blocks)
+      if (block.type === 'paragraph') count(block.runs);
+      else
+        for (const row of block.rows || [])
+          for (const c of row.cells) c.paragraphs.forEach((p) => count(p.runs));
+  if (comma !== point) return comma > point;
+  return /^(es|ca|gl|eu|pt|fr|it|de|nl|pl|ru|tr|sv|da|nb|fi|cs)\b/i.test(lang);
 }
 
 const columnName = (n) => {
@@ -147,8 +201,10 @@ class Styles {
       '<fill><patternFill patternType="gray125"/></fill>',
     ];
     this.fillKeys = new Map();
+    this.borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
+    this.borderKeys = new Map([['', 0]]);
     this.xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
-    this.xfKeys = new Map([['0|0|0|', 0]]);
+    this.xfKeys = new Map([['0|0|0|0|', 0]]);
   }
   format(code) {
     if (!code) return 0;
@@ -176,19 +232,32 @@ class Styles {
     }
     return this.fillKeys.get(color);
   }
-  xf({ format, font = {}, fill, align, wrap }) {
+  /** `sides`: { left, right, top, bottom } as the colours of the lines drawn there. */
+  border(sides) {
+    const drawn = ['left', 'right', 'top', 'bottom'].filter((side) => sides?.[side]);
+    const key = drawn.map((side) => `${side}:${sides[side]}`).join();
+    if (!this.borderKeys.has(key)) {
+      this.borderKeys.set(key, this.borders.length);
+      this.borders.push(
+        `<border>${['left', 'right', 'top', 'bottom'].map((side) => (sides[side] ? `<${side} style="thin"><color rgb="FF${sides[side]}"/></${side}>` : `<${side}/>`)).join('')}<diagonal/></border>`,
+      );
+    }
+    return this.borderKeys.get(key);
+  }
+  xf({ format, font = {}, fill, align, wrap, border, top }) {
     const numFmtId = this.format(format);
     const fontId = this.font(font);
     const fillId = this.fill(fill);
-    const key = `${numFmtId}|${fontId}|${fillId}|${align || ''}${wrap ? 'w' : ''}`;
+    const borderId = this.border(border);
+    const key = `${numFmtId}|${fontId}|${fillId}|${borderId}|${align || ''}${wrap ? 'w' : ''}${top ? 't' : ''}`;
     if (!this.xfKeys.has(key)) {
       this.xfKeys.set(key, this.xfs.length);
       const alignment =
-        align || wrap
+        align || wrap || top
           ? `<alignment${align ? ` horizontal="${align}"` : ''}${wrap ? ' wrapText="1"' : ''} vertical="top"/>`
           : '';
       this.xfs.push(
-        `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0"${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${alignment ? ' applyAlignment="1">' + alignment + '</xf>' : '/>'}`,
+        `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"${borderId ? ' applyBorder="1"' : ''}${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}${fillId ? ' applyFill="1"' : ''}${alignment ? ' applyAlignment="1">' + alignment + '</xf>' : '/>'}`,
       );
     }
     return this.xfKeys.get(key);
@@ -203,7 +272,7 @@ class Styles {
       (this.formats.size ? `<numFmts count="${this.formats.size}">${formats}</numFmts>` : '') +
       `<fonts count="${this.fonts.length}">${this.fonts.join('')}</fonts>` +
       `<fills count="${this.fills.length}">${this.fills.join('')}</fills>` +
-      `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+      `<borders count="${this.borders.length}">${this.borders.join('')}</borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="${this.xfs.length}">${this.xfs.join('')}</cellXfs>` +
       `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
@@ -219,8 +288,11 @@ class Sheet {
     this.rows = []; // row index -> Map(col -> cell)
     this.merges = [];
     this.widths = [];
+    this.heights = []; // Of the rows whose merged text Excel does not measure itself.
+    this.grid = null; // The page's columns, for text set in columns without lines.
     this.links = []; // { ref, url }: cells that link to a web address
     this.next = 0;
+    this.long = []; // Paragraphs of several lines.
   }
   /** Make the cell at `row`, `col` a link when its text carries one of the PDF's web links. */
   link(row, col, runs) {
@@ -246,9 +318,50 @@ const styleOf = (runs) => {
   };
 };
 
-function placeBlock(sheet, block, styles, strings) {
-  const cellFor = (text, runs, { align, fill, header, size } = {}) => {
-    const value = parseCellValue(text);
+/** A row of texts set in columns: { x0, x1, runs, align }, for the paragraphs and tables of a page. */
+const piecesOf = (block) => {
+  if (block.type === 'table') {
+    if (block.ruled) return [];
+    return block.rows.map((row) =>
+      row.cells
+        .filter((c) => c.paragraphs.length)
+        .map((c) => ({
+          x0: Math.min(...c.paragraphs.map((p) => p.x0)),
+          x1: Math.max(...c.paragraphs.map((p) => p.x1)),
+          paragraphs: c.paragraphs,
+          align: c.align,
+        })),
+    );
+  }
+  if (block.type !== 'paragraph' || !block.runs.length) return [];
+  const boxes = block.chunkBoxes || [];
+  if (!block.tabs || boxes.length < 2 || block.lineCount > 1) return [];
+  const pieces = [[]];
+  for (const run of block.runs) {
+    if (run.tab) pieces.push([]);
+    else pieces.at(-1).push(run);
+  }
+  if (pieces.length !== boxes.length) return [];
+  return [pieces.map((runs, k) => ({ ...boxes[k], paragraphs: [{ runs }] }))];
+};
+
+/** The columns shared by everything on a sheet that is set in columns without lines, or null. */
+function gridOf(blocks) {
+  if (!blocks.some((b) => b.type === 'table' && !b.ruled)) return null;
+  const cuts = gapsBetween(blocks.flatMap(piecesOf)).map(([a, b]) => (a + b) / 2);
+  if (!cuts.length || cuts.length > 60) return null;
+  const x0 = Math.min(...blocks.map((b) => b.x)),
+    x1 = Math.max(...blocks.map((b) => b.x + b.w));
+  const edges = [Math.min(x0, cuts[0] - 10), ...cuts, Math.max(x1, cuts.at(-1) + 10)];
+  const at = (x) => cuts.filter((cut) => cut <= x).length;
+  return { edges, at };
+}
+
+const WIDTH = 5.25; // Points of the page for each character of a column's width.
+
+function placeBlock(sheet, block, styles, strings, comma) {
+  const cellFor = (text, runs, { align, fill, header, size, wrap, border } = {}) => {
+    const value = parseCellValue(text, { comma });
     const font = { ...styleOf(runs), size };
     if (header) font.bold = true;
     if (value.type === 'n')
@@ -259,82 +372,154 @@ function placeBlock(sheet, block, styles, strings) {
           format: value.format,
           font,
           fill,
+          border,
+          top: !!border,
           align: align === 'center' ? 'center' : null,
         }),
       };
-    if (!text) return fill ? { type: 'blank', style: styles.xf({ fill }) } : null;
+    if (!text) return fill || border ? { type: 'blank', style: styles.xf({ fill, border }) } : null;
     return {
       type: 's',
       value: strings(text),
       style: styles.xf({
         font,
         fill,
+        border,
+        wrap,
+        top: !!border,
         align: align === 'center' || align === 'right' ? align : null,
       }),
     };
+  };
+  const { grid } = sheet;
+  const joined = (paragraphs) =>
+    paragraphs.map((p) => plain(p.runs).replace(/\t/g, ' ').trim()).join(' ');
+  // Texts in columns: a number goes where it ends, and other texts where they start.
+  const placeRow = (row, pieces, options = {}) => {
+    for (const piece of pieces) {
+      const text = joined(piece.paragraphs);
+      const runs = piece.paragraphs.flatMap((p) => p.runs);
+      const cell = cellFor(text, runs, { ...options, align: piece.align });
+      if (!cell) continue;
+      const col = grid.at(cell.type === 'n' ? piece.x1 - 0.5 : piece.x0 + 0.5);
+      sheet.set(row, col, cell);
+      sheet.link(row, col, runs);
+      // A number that does not fit shows as ####.
+      if (cell.type === 'n') sheet.width(col, text.length + 2);
+    }
   };
   if (block.type === 'paragraph') {
     const text = plain(block.runs).trim();
     if (!text) return;
     const row = sheet.next++;
-    const pieces = block.tabs ? text.split('\t') : [text.replace(/\t/g, ' ')];
     const size = block.heading ? Math.min(20, Math.max(11, Math.round(block.size))) : undefined;
+    const [inColumns] = grid ? piecesOf(block) : [];
+    if (inColumns) {
+      placeRow(row, inColumns, { size });
+      return;
+    }
+    const pieces = block.tabs && !grid ? text.split('\t') : [text.replace(/\t/g, ' ')];
     let prefix = '';
     if (block.list) prefix = block.list.kind === 'bullet' ? '• ' : `${block.list.marker} `;
-    if (pieces.length === 1)
+    const long = pieces.length === 1 && block.lineCount > 1;
+    if (pieces.length === 1 && !long)
       sheet.longest = Math.max(sheet.longest || 0, Math.min(80, text.length * 0.9));
+    const first = grid ? grid.at(block.x + 0.5) : 0;
     pieces.forEach((piece, k) => {
-      const cell = cellFor(k === 0 ? prefix + piece.trim() : piece.trim(), block.runs, { size });
-      if (cell) sheet.set(row, k, cell);
-      if (cell && pieces.length === 1) sheet.link(row, k, block.runs);
+      const shown = k === 0 ? prefix + piece.trim() : piece.trim();
+      const cell = cellFor(shown, block.runs, { size, wrap: long });
+      if (cell) sheet.set(row, first + k, cell);
+      if (cell && pieces.length === 1) sheet.link(row, first + k, block.runs);
       if (pieces.length > 1) sheet.width(k, Math.min(40, piece.length + 2));
     });
+    // A paragraph of several lines takes the width it has on the page.
+    if (long)
+      sheet.long.push({
+        row,
+        first,
+        last: grid?.at(block.x + block.w - 0.5),
+        text,
+        size,
+      });
     return;
   }
-  if (block.type === 'table') {
-    if (sheet.next > 0 && sheet.rows[sheet.next - 1]) sheet.next++;
-    const start = sheet.next;
-    const geometry = [];
-    for (let k = 0; k < block.columns.length - 1; k++)
-      geometry.push((block.columns[k + 1] - block.columns[k]) / 5.25);
-    block.rows.forEach((row, r) => {
-      for (const cell of row.cells) {
-        if (cell.merged) continue;
-        const runs = cell.paragraphs.flatMap((p, k) => (k ? [{ text: '\n' }, ...p.runs] : p.runs));
-        const text = cell.paragraphs
-          .map((p) => plain(p.runs).replace(/\t/g, ' ').trim())
-          .join('\n');
-        const value = cellFor(text, runs, {
-          align: cell.align,
-          fill: cell.fill,
-          header: row.header,
-        });
-        if (value) {
-          if (text.includes('\n') && value.type === 's')
-            value.style = styles.xf({
-              font: {
-                ...styleOf(runs),
-                bold: row.header || styleOf(runs).bold,
-              },
-              fill: cell.fill,
-              wrap: true,
-            });
-          sheet.set(start + r, cell.col, value);
-          sheet.link(start + r, cell.col, runs);
+  if (block.type !== 'table') return;
+  if (grid && !block.ruled) {
+    for (const pieces of piecesOf(block)) placeRow(sheet.next++, pieces);
+    return;
+  }
+  if (sheet.next > 0 && sheet.rows[sheet.next - 1]) sheet.next++;
+  const start = sheet.next;
+  const geometry = [];
+  for (let k = 0; k < block.columns.length - 1; k++)
+    geometry.push((block.columns[k + 1] - block.columns[k]) / WIDTH);
+  const { rows: across, color = '000000', top } = block.borders || {};
+  block.rows.forEach((row, r) => {
+    const border = block.ruled
+      ? {
+          left: !across && color,
+          right: !across && color,
+          top: !row.open && (r === 0 && top ? top.color : color),
+          bottom: !(across && row.header) && color,
         }
-        const rowSpan = cell.rowSpan || 1;
-        if (cell.span > 1 || rowSpan > 1)
-          sheet.merges.push(
-            `${columnName(cell.col)}${start + r + 1}:${columnName(cell.col + cell.span - 1)}${start + r + rowSpan}`,
-          );
-        if (cell.span === 1) {
-          const longest = Math.max(0, ...text.split('\n').map((l) => l.length));
-          sheet.width(cell.col, Math.max(geometry[cell.col] || 0, longest * 1.05 + 1));
-        }
+      : null;
+    for (const cell of row.cells) {
+      const rowSpan = cell.rowSpan || 1;
+      if (cell.merged) {
+        if (border) sheet.set(start + r, cell.col, cellFor('', [], { border }));
+        continue;
       }
-    });
-    geometry.forEach((w, k) => sheet.width(k, w));
-    sheet.next = start + block.rows.length + 1;
+      const runs = cell.paragraphs.flatMap((p, k) => (k ? [{ text: '\n' }, ...p.runs] : p.runs));
+      const text = cell.paragraphs.map((p) => plain(p.runs).replace(/\t/g, ' ').trim()).join('\n');
+      const wrapped = cell.paragraphs.length > 1 || cell.paragraphs.some((p) => p.lines > 1);
+      const value = cellFor(text, runs, {
+        align: cell.align,
+        fill: cell.fill,
+        header: row.header,
+        wrap: wrapped,
+        border,
+      });
+      if (value) {
+        sheet.set(start + r, cell.col, value);
+        sheet.link(start + r, cell.col, runs);
+      }
+      // Merged cells show the lines and the colour of each of theirs.
+      if (border || cell.fill)
+        for (let k = 1; k < cell.span; k++)
+          sheet.set(start + r, cell.col + k, cellFor('', [], { fill: cell.fill, border }));
+      if (cell.span > 1 || rowSpan > 1)
+        sheet.merges.push(
+          `${columnName(cell.col)}${start + r + 1}:${columnName(cell.col + cell.span - 1)}${start + r + rowSpan}`,
+        );
+      if (cell.span === 1) {
+        const longest = wrapped ? 0 : Math.max(0, ...text.split('\n').map((l) => l.length));
+        sheet.width(cell.col, Math.max(geometry[cell.col] || 0, longest * 1.05 + 1));
+      }
+    }
+  });
+  geometry.forEach((w, k) => sheet.width(k, w));
+  sheet.next = start + block.rows.length + 1;
+}
+
+/** Widths from the page's columns, and merged cells for the paragraphs of several lines. */
+function finishSheet(sheet) {
+  const { grid } = sheet;
+  if (grid)
+    for (let k = 0; k < grid.edges.length - 1; k++)
+      // Letters are larger here than most pages', but short columns need not be.
+      sheet.width(k, Math.max(5, ((grid.edges[k + 1] - grid.edges[k]) / WIDTH) * 1.1));
+  const columns = sheet.widths.length;
+  // Text columns default to a readable width; long paragraphs overflow into empty neighbours.
+  if (!sheet.widths[0])
+    sheet.widths[0] = sheet.long.length ? 90 : Math.min(80, Math.max(12, sheet.longest || 0));
+  for (const { row, first, last, text, size = 11 } of sheet.long) {
+    const end = Math.max(first, last ?? columns - 1);
+    if (end > first)
+      sheet.merges.push(`${columnName(first)}${row + 1}:${columnName(end)}${row + 1}`);
+    let width = 0;
+    for (let k = first; k <= end; k++) width += sheet.widths[k] || 9;
+    const lines = Math.ceil((text.length * 1.08 * (size / 11)) / Math.max(8, width));
+    if (lines > 1) sheet.heights[row] = Math.min(400, lines * 15 * (size / 11));
   }
 }
 
@@ -346,7 +531,8 @@ function sheetXml(sheet, linkIds = []) {
     const row = sheet.rows[r];
     if (!row || !row.size) continue;
     const cells = [...row.entries()].sort((a, b) => a[0] - b[0]);
-    data += `<row r="${r + 1}">`;
+    const height = sheet.heights[r];
+    data += `<row r="${r + 1}"${height ? ` ht="${Math.round(height * 100) / 100}" customHeight="1"` : ''}>`;
     for (const [col, cell] of cells) {
       maxCol = Math.max(maxCol, col);
       const ref = `${columnName(col)}${r + 1}`;
@@ -369,7 +555,8 @@ function sheetXml(sheet, linkIds = []) {
   return (
     XML_HEADER +
     `<worksheet xmlns="${MAIN}" xmlns:r="${R}">` +
-    `<dimension ref="${dimension}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>` +
+    // Printed, a sheet takes the width of the paper and as many pages as it needs.
+    `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="${dimension}"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>` +
     (widths.length ? `<cols>${widths.join('')}</cols>` : '') +
     `<sheetData>${data}</sheetData>` +
     (sheet.merges.length
@@ -380,6 +567,7 @@ function sheetXml(sheet, linkIds = []) {
       ? `<hyperlinks>${sheet.links.map((l, k) => `<hyperlink ref="${l.ref}" r:id="${linkIds[k]}"/>`).join('')}</hyperlinks>`
       : '') +
     `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` +
+    `<pageSetup paperSize="9" orientation="${sheet.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>` +
     `</worksheet>`
   );
 }
@@ -400,24 +588,31 @@ export async function writeXlsx(model, options = {}) {
     }
     return stringIndex.get(text);
   };
-  const sheets = [];
-  for (const page of model.pages) {
-    options.signal?.throwIfAborted();
-    let sheet;
-    if (options.singleSheet && sheets.length) {
-      sheet = sheets[0];
-      sheet.next += 1;
-    } else {
-      sheet = new Sheet(options.singleSheet ? 'Document' : `Page ${page.index + 1}`);
-      sheets.push(sheet);
-    }
-    for (const block of [...page.header, ...page.blocks, ...page.footer])
-      placeBlock(sheet, block, styles, intern);
-  }
+  const comma = decimalComma(model, options.lang);
+  const name = options.sheetName || ((n) => (n ? `Page ${n}` : 'Document'));
+  const groups = options.singleSheet ? [model.pages] : model.pages.map((page) => [page]);
+  const sheets = groups
+    .filter((pages) => pages.length)
+    .map((pages) => {
+      const sheet = new Sheet(name(options.singleSheet ? 0 : pages[0].index + 1));
+      sheet.grid = gridOf(pages.flatMap((page) => page.blocks));
+      sheet.landscape = pages[0].width > pages[0].height;
+      pages.forEach((page, k) => {
+        options.signal?.throwIfAborted();
+        // On one sheet, what every page repeats at its top and bottom is said once.
+        const first = k === 0,
+          last = k === pages.length - 1;
+        for (const block of [
+          ...(first ? page.header : []),
+          ...page.blocks,
+          ...(last ? page.footer : []),
+        ])
+          placeBlock(sheet, block, styles, intern, comma);
+      });
+      finishSheet(sheet);
+      return sheet;
+    });
   if (!sheets.length) sheets.push(new Sheet('Sheet1'));
-  // Text columns default to a readable width; long paragraphs overflow into empty neighbours.
-  for (const sheet of sheets)
-    if (!sheet.widths[0]) sheet.widths[0] = Math.min(80, Math.max(12, sheet.longest || 0));
 
   const parts = [];
   const rels = [];

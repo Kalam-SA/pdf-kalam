@@ -1186,7 +1186,7 @@
  "Web page": "Página web",
  "Rich text": "Texto enriquecido",
  "Text becomes editable paragraphs, headings, lists, and tables, with the pictures in place.": "El texto se convierte en párrafos, títulos, listas y tablas editables, con las imágenes en su sitio.",
- "Tables and aligned text become worksheet cells, one sheet per page; numbers, money, and dates stay numbers.": "Las tablas y el texto alineado pasan a celdas, una hoja por página; los números, importes y fechas siguen siendo números.",
+ "Tables and aligned text become worksheet cells; numbers, money, and dates stay numbers.": "Las tablas y el texto alineado pasan a celdas; los números, importes y fechas siguen siendo números.",
  "Each page becomes a slide with its text in editable boxes and its pictures in place.": "Cada página se convierte en una diapositiva con el texto en cuadros editables y las imágenes en su sitio.",
  "The text of each page in reading order.": "El texto de cada página en orden de lectura.",
  "Headings, paragraphs, lists, tables, and pictures as a web page.": "Títulos, párrafos, listas, tablas e imágenes como página web.",
