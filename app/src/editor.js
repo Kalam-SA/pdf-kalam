@@ -8582,7 +8582,7 @@ export function createEditor({
         featured: true,
         description: 'Save the PDF, or its pages, in another format.',
         keywords:
-          'convert word docx excel xlsx spreadsheet powerpoint pptx slides rtf html txt png jpeg jpg',
+          'convert word docx excel xlsx spreadsheet powerpoint pptx slides html txt png jpeg jpg',
         sections: () => [
           {
             title: 'Export to',
@@ -8591,7 +8591,6 @@ export function createEditor({
                 ['docx', 'Microsoft Word (.docx)…', 'export-docx'],
                 ['xlsx', 'Spreadsheet (.xlsx)…', 'export-xlsx'],
                 ['pptx', 'Presentation (.pptx)…', 'export-pptx'],
-                ['rtf', 'Rich text (.rtf)…', 'export-rtf'],
                 ['html', 'Web page (.html)…', 'export-html'],
                 ['txt', 'Plain text (.txt)…', 'export-txt'],
               ].map(([format, label, glyph]) => ({
@@ -14310,11 +14309,10 @@ export function createEditor({
       pptx: 'Presentation',
       txt: 'Plain text',
       html: 'Web page',
-      rtf: 'Rich text',
     };
     const choices = pageChoices('office-pages', pdf.numPages, { all: true });
     const backgrounds = el('input', { type: 'checkbox', id: 'office-backgrounds' });
-    const singleSheet = el('input', { type: 'checkbox', id: 'office-single-sheet' });
+    const singleSheet = el('input', { type: 'checkbox', id: 'office-single-sheet', checked: true });
     const form = el(
       'form',
       { class: 'stack' },
@@ -14323,11 +14321,10 @@ export function createEditor({
         { class: 'muted' },
         {
           docx: 'Text becomes editable paragraphs, headings, lists, and tables, with the pictures in place.',
-          xlsx: 'Tables and aligned text become worksheet cells, one sheet per page; numbers, money, and dates stay numbers.',
+          xlsx: 'Tables and aligned text become worksheet cells; numbers, money, and dates stay numbers.',
           pptx: 'Each page becomes a slide with its text in editable boxes and its pictures in place.',
           txt: 'The text of each page in reading order.',
           html: 'Headings, paragraphs, lists, tables, and pictures as a web page.',
-          rtf: 'Formatted text that most word processors open.',
         }[format],
       ),
       format === 'pptx' &&
@@ -14419,6 +14416,7 @@ export function createEditor({
         signal: controller.signal,
         slideBackgrounds,
         singleSheet,
+        sheetName: (n) => (n ? `Page ${n}` : 'Document'),
         title: details.title || name.replace(/\.pdf$/i, ''),
         author: details.author || '',
         onProgress: (finished, total) => {

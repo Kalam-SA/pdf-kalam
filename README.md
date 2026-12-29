@@ -70,6 +70,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/fonts.mjs   # fuentes al editar texto
     node tests/tables.mjs  # tablas, celda a celda
     node tests/comments.mjs # comentarios y su panel
+    node tests/export.mjs  # exportar a Excel y a Word
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
     node tests/windows-revocation.mjs # certificados revocados; solo en Windows (GitHub Actions)

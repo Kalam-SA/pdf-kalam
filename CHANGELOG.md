@@ -13,6 +13,13 @@ Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits sepa
   el relleno y la opacidad.
 - Los comentarios van firmados con el nombre completo de la persona en Windows o, si su cuenta no lo
   tiene, con el de usuario. Antes ponía «Local workspace».
+- Exportar a Word reconoce las tablas de Word, las que solo tienen líneas entre filas y las columnas
+  de Presto, con sus colores, bordes, fuentes y casillas.
+- Exportar a Excel saca una sola hoja con las columnas alineadas, y los importes y fechas escritos a
+  la española («1.234,56», «12,50 €») son números y fechas de verdad.
+- Exportar a PowerPoint conserva la altura de las filas y ya no pisa unos textos con otros.
+- Un plano se exporta como imagen de su página: antes se perdía el dibujo.
+- Se quita la exportación a RTF: Word cubre lo mismo y sale mejor.
 
 ## 0.8.3 (29 de diciembre de 2026)
 
