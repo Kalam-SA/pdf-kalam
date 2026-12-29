@@ -1,4 +1,10 @@
 {
+ "page {0}": "página {0}",
+ "pages {0}": "páginas {0}",
+ "{0}: “{1}” ({2})": "{0}: «{1}» ({2})",
+ "Header": "Encabezado",
+ "Footer": "Pie de página",
+ "Watermark": "Marca de agua",
  "image": "imagen",
  "path": "trazado",
  "Image": "Imagen",

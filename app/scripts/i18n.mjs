@@ -9,7 +9,7 @@ import { parseSync } from 'rolldown/utils';
 
 /** Calls whose texts are names for the program, not for the reader. */
 const TECHNICAL_CALLS =
-  /^(?:PDFName\.of|PDFOperator\.of|PDFString\.of|name|N|querySelector(?:All)?|closest|matches|getElementById|createElement(?:NS)?|(?:add|remove)EventListener|getContext|setProperty|getPropertyValue|removeAttribute|hasAttribute|getAttribute|toggleAttribute|includes|startsWith|endsWith|indexOf|split|has|get|lookup|lookupMaybe|delete|Set|Map|RegExp|import|icon|appIcon|getItem|setItem|matchMedia|dispatchEvent|KeyboardEvent|Event|CustomEvent|add|toggle|contains|getName|importKey|digest|removeMarks)$/;
+  /^(?:PDFName\.of|PDFOperator\.of|PDFString\.of|name|N|querySelector(?:All)?|closest|matches|getElementById|createElement(?:NS)?|(?:add|remove)EventListener|getContext|setProperty|getPropertyValue|removeAttribute|hasAttribute|getAttribute|toggleAttribute|includes|startsWith|endsWith|indexOf|split|has|get|lookup|lookupMaybe|delete|Set|Map|RegExp|import|icon|appIcon|getItem|setItem|matchMedia|dispatchEvent|KeyboardEvent|Event|CustomEvent|add|toggle|contains|getName|importKey|digest|removeMarksDialog)$/;
 /** Properties that hold identifiers, not words. */
 const TECHNICAL_KEYS =
   /^(?:class|className|type|id|icon|glyph|href|src|role|for|rel|target|key|code|kind|tag|op|variant|align|accept|autocomplete|inputmode|dir|lang|permission|keywords|shortcut|font|fontFamily|style|cursor|mime|extension|format|filter|Subtype|subtype|subject|model|stateModel|state|S|Type|data-.*|aria-(?:controls|labelledby|describedby|live|haspopup|current|hidden|expanded))$/;

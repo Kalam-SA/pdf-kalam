@@ -1322,6 +1322,34 @@ puter-user-menu::part(apps-panel) {
   padding: 4px 8px 16px;
   font-size: 12px;
 }
+.outline-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.outline-panel[hidden] {
+  display: none;
+}
+.outline-add {
+  margin: 0 12px 6px;
+}
+.outline-more {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border-radius: 4px;
+}
+.outline-more:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
 .outline-list {
   list-style: none;
   margin: 0;
@@ -1338,7 +1366,7 @@ puter-user-menu::part(apps-panel) {
   display: block;
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
+  padding: 6px 28px 6px 8px;
   border-radius: 6px;
   line-height: 1.35;
   color: var(--ink);
