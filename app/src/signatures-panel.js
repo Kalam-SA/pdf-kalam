@@ -155,6 +155,8 @@ export function createSignaturesPanel({ onGoTo, onValidate }) {
     show(reports) {
       empty.hidden = reports.length > 0;
       validate.hidden = !reports.length;
+      // Shown again once the issuers answer: what was being read stays open.
+      const open = [...list.children].map((item) => item.querySelector('details').open);
       list.replaceChildren(
         ...reports.map((report, i) => {
           const status = STATUS[report.status] || STATUS.unsupported;
@@ -201,6 +203,9 @@ export function createSignaturesPanel({ onGoTo, onValidate }) {
           );
         }),
       );
+      [...list.children].forEach((item, i) => {
+        item.querySelector('details').open = !!open[i];
+      });
     },
   };
 }

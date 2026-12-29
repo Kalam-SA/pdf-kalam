@@ -110,6 +110,80 @@ step('and says the signature is valid when Windows trusts it');
 await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
 await app.close().catch(() => {});
 
+/* Whether its issuer has revoked it. Only Windows can ask, so here the answers are made up;
+   tests/windows-revocation.mjs has the real ones. */
+{
+  const answers = path.join(work, 'revocation.json');
+  const asked = path.join(work, 'asked');
+  const stand = path.join(work, 'revocation.cjs');
+  fs.writeFileSync(
+    stand,
+    `const fs = require('node:fs');
+    if (process.argv[2] === 'revocation') {
+      fs.appendFileSync(${JSON.stringify(asked)}, '1');
+      setTimeout(() => console.log(fs.readFileSync(${JSON.stringify(answers)}, 'utf8')), 1500);
+    } else require('node:child_process').spawnSync('mono', [${JSON.stringify(signer)}, ...process.argv.slice(2)], { stdio: 'inherit' });`,
+  );
+  const answer = (...certificates) => fs.writeFileSync(answers, JSON.stringify({ trusted: true, certificates }));
+  answer({ status: 'unknown' });
+  const { app, page } = await open([process.execPath, stand], signed);
+  const bar = page.locator('.signature-bar');
+  await bar.getByText('Firmado: la firma es válida. Comprobando si el certificado está revocado…').waitFor();
+  await bar.getByText('Firmado: la firma es válida. Revocación sin comprobar.').waitFor();
+  await page.getByRole('button', { name: 'Panel de firmas' }).click();
+  await page.locator('.signature-details summary').click(); // It stays open from here on.
+  const again = async (text, shot) => {
+    await page.getByRole('button', { name: 'Validar todas', exact: true }).click();
+    await page.waitForTimeout(2500);
+    await bar.getByText(text, { exact: true }).waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/${shot}.png` });
+  };
+  await again('Firmado: la firma es válida. Revocación sin comprobar.', 'rev-sin-comprobar');
+  await page.getByText('Sin comprobar: el emisor del certificado no ha respondido.').waitFor();
+  answer({ status: 'good' });
+  await again('Firmado: la firma es válida.', 'rev-buena');
+  await page.getByText(/^No está revocado \(comprobado el /).waitFor();
+  const before = fs.statSync(asked).size;
+  await again('Firmado: la firma es válida.', 'rev-buena');
+  assert.equal(fs.statSync(asked).size, before, 'an answer serves for a while');
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
+  await app.close().catch(() => {});
+
+  for (const [date, text, shot] of [
+    ['2020-01-02T10:00:00Z', 'Al menos una firma no es válida: el certificado del firmante estaba revocado.', 'rev-revocada'],
+    ['2040-01-02T10:00:00Z', 'El certificado de al menos una firma se ha revocado después, y nada demuestra que se firmara antes.', 'rev-despues'],
+  ]) {
+    answer({ status: 'revoked', date });
+    const { app, page } = await open([process.execPath, stand], signed);
+    await page.locator('.signature-bar').getByText(text, { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Panel de firmas' }).click();
+    await page.locator('.signature-details summary').click();
+    await page.getByText(/^Revocado el 2 ene/).waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/${shot}.png` });
+    if (shot === 'rev-despues') {
+      await page.getByRole('button', { name: 'Ajustes', exact: true }).first().click();
+      const box = page.getByLabel('Comprobar si los certificados de los firmantes están revocados');
+      assert.ok(await box.isChecked(), 'on unless turned off');
+      if (shots) await page.screenshot({ path: `${shots}/rev-ajuste.png` });
+      await box.uncheck();
+    }
+    await page.waitForTimeout(300);
+    await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
+    await app.close().catch(() => {});
+  }
+
+  const count = fs.statSync(asked).size;
+  const off = await open([process.execPath, stand], signed);
+  await off.page.locator('.signature-bar').getByText('Firmado: la firma es válida.', { exact: true }).waitFor();
+  await off.page.getByRole('button', { name: 'Panel de firmas' }).click();
+  await off.page.locator('.signature-details summary').click();
+  await off.page.getByText('Sin comprobar: está desactivado en Ajustes.').waitFor();
+  assert.equal(fs.statSync(asked).size, count, 'nobody is asked once it is turned off');
+  await off.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].destroy());
+  await off.app.close().catch(() => {});
+}
+step('says whether the certificate has been revoked, unless told not to ask');
+
 /* A signed PDF changed by other means. */
 const altered = path.join(work, 'alterado.pdf');
 const content = fs.readFileSync(signed);

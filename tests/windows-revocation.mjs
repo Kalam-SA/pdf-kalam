@@ -119,7 +119,8 @@ const ask = async (command, names, days = -100) => {
   const time = `${new Date(Date.now() + days * 86400000).toISOString().slice(0, 19)}Z`;
   const run = promisify(execFile)(signer, [command, time], { timeout: 60000 });
   run.child.stdin.end(names.map((name) => der(name).toString('base64')).join('\n'));
-  const { stdout } = await run.catch((error) => error);
+  const { stdout, stderr, code } = await run.catch((error) => error);
+  assert.ok(stdout, `No answer: ${code} ${stderr}`);
   return JSON.parse(stdout);
 };
 const dayOf = (days) => stamp(days).replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3');
