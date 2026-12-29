@@ -35,7 +35,8 @@ import { enableThumbnailReorder } from './page-organizer.js';
 import { addNote, listNotes, editNote, NOTE_SIZE } from './core/notes.js';
 import { pageSpeechText, speechChunks } from './core/speech.js';
 import { createOutlinePanel, destinationPage, destinationTarget } from './outline.js';
-import { createCommentsPanel } from './comments.js';
+import { personName } from './person.js';
+import { colorChoices, commentDate, commentSwatch, createCommentsPanel } from './comments.js';
 import { appsButton } from './apps-panel.js';
 import { userMenuSlot } from './user-menu.js';
 import { createAttachmentsPanel, createLayersPanel } from './side-panels.js';
@@ -406,6 +407,10 @@ export function createEditor({
   const searchTextCache = new Map();
   let notes = [],
     noteEdit = null;
+  /** The words of the selected markup, until they are saved: { id, page, textarea, saved }. */
+  let markupEdit = null;
+  /** The reply being typed: { field, send }. */
+  let replyDraft = null;
   let selectedHighlight = null,
     highlights = [],
     highlightSelection = null;
@@ -796,7 +801,8 @@ export function createEditor({
       const release = held ? properties.preserveLayout() : () => {};
       let point, fraction;
       try {
-        await finishDrafts();
+        // A reply being typed goes on after the zoom, in the comment selected again.
+        await finishDrafts(false, { keepReply: true });
         if (destroyed || pendingZoom !== request) return;
         const view = workspace.getBoundingClientRect();
         point = anchor || { x: view.left + view.width / 2, y: view.top + view.height / 2 };
@@ -895,13 +901,34 @@ export function createEditor({
     }),
     outline.el,
   );
-  // Every note and markup in the PDF, listed by page; choosing one opens or selects it.
+  /** Who signs the comments: in the desktop program, the person's name (see person.js). */
+  function authorName() {
+    return personName() || getUser()?.username || '';
+  }
+  // Every note and markup in the PDF, listed by page; choosing one opens it there.
   let revealComment = null;
   const comments = createCommentsPanel({
-    onSelect: safe(async (comment) => {
+    idOf: (id) => editorAnnotationId(id),
+    canEdit: () => access().annotate,
+    onLeave: () => safe(deselectObjects)(),
+    onReply: (comment) => openComment(comment, true),
+    onDelete: safe(async (comment) => {
       if (busy) return;
-      // A narrow panel hides first, handing focus to the page that the comment opens on.
-      if (window.matchMedia('(max-width: 760px)').matches) hideSidebar();
+      await finishDrafts();
+      // Finishing the draft of a shared comment can give it another ID, which its page tells.
+      if (comment.page !== pageIndex && !/^\d+R\d*$/.test(comment.id))
+        if (!(await navigate(comment.page))) return;
+      await mutate(
+        (doc) => deleteAnnotation(doc, comment.page, editorAnnotationId(comment.id)),
+        'Comment deleted. Undo brings it back.',
+        'annotate',
+        { retainScale: true },
+      );
+    }),
+    onSelect: (comment) => openComment(comment),
+  });
+  const openComment = safe(async (comment, reply = false) => {
+      if (busy) return;
       const focusFrom = document.activeElement;
       // Saving the selected shared note detaches it from other pages and gives it a
       // new ID. Its position in this page's note list remains the same.
@@ -919,8 +946,8 @@ export function createEditor({
         rect: comment.rect,
         focusFrom,
         noteOrdinal,
+        reply,
       });
-    }),
   });
   comments.el.id = 'sidebar-panel-comments';
   comments.el.setAttribute('role', 'tabpanel');
@@ -1282,6 +1309,8 @@ export function createEditor({
     ),
   );
   function showSidebarTab(id) {
+    // An open comment is saved as its panel is left.
+    if (id !== 'comments' && (noteEdit || selectedHighlight)) safe(deselectObjects)();
     sidebarTab = id;
     thumbnails.hidden = id !== 'pages';
     outlinePanel.hidden = id !== 'outline';
@@ -1305,6 +1334,39 @@ export function createEditor({
     if (id === 'pages') revealThumbnail();
     else if (id === 'attachments' && pdf) loadAttachments(pdf);
     else if (id === 'outline') outline.setCurrent(pageIndex, { reveal: true });
+  }
+  /**
+   * Show the Comments tab, where a comment is read and written. Opening the panel narrows the
+   * page, which is drawn again to fit before anything on it is chosen.
+   */
+  async function showCommentsPanel() {
+    const closed = editorRoot.classList.contains('hide-pages');
+    if (closed) {
+      editorRoot.classList.remove('hide-pages');
+      pagesButton.setAttribute('aria-expanded', 'true');
+    }
+    if (sidebarTab !== 'comments') showSidebarTab('comments');
+    if (closed && needsRefit()) await renderPage();
+  }
+  /** The open comment's card and the settings of what is selected, wherever a control is. */
+  const editingControl = (selector) =>
+    comments.el.querySelector(`.comment-card ${selector}`) ?? properties.root.querySelector(selector);
+  const inEditingPanels = (node) =>
+    properties.root.contains(node) || !!node?.closest?.('.comment-card');
+  /** A comment's card: its head (icon, author, date, Delete) over `parts`. */
+  function commentCard({ id, glyph, hex, meta, remove, attrs = {} }, ...parts) {
+    return el(
+      'div',
+      { role: 'group', ...attrs, class: `comment-card ${attrs.class ?? ''}`, 'data-comment-id': id },
+      el(
+        'div',
+        { class: 'comment-card-head' },
+        commentSwatch(glyph, hex),
+        el('span', { class: 'comment-meta note-meta' }, meta),
+        remove,
+      ),
+      ...parts,
+    );
   }
   // PDF.js names annotations "12R"; the editors use pdf-lib's "12 0 R". Comments written into
   // the page's Annots directly have IDs of PDF.js's own making, paired as the page is drawn.
@@ -1343,7 +1405,9 @@ export function createEditor({
       annotationLayer.focus(id);
       // On a phone its settings open below the page and take part of its view: the comment
       // is brought into view once they are shown, not into the space they take.
-      return annotationChoice;
+      await annotationChoice;
+      if (!destroyed && annotationLayer.selected) comments.focus(pending.reply);
+      return;
     }
     const entry =
       pending.kind === 'note'
@@ -1367,15 +1431,13 @@ export function createEditor({
     };
     if (pending.kind === 'note') {
       await openNoteEditor({ entry, canFocus });
+      if (pending.reply && noteEdit) comments.focus(true);
     } else {
       pageImages.close();
       annotationLayer.clear();
       selectedHighlight = entry;
       renderHighlightTargets();
-      if (canFocus())
-        properties.root
-          .querySelector('.highlight-edit-panel input')
-          ?.focus({ preventScroll: true });
+      if (canFocus()) comments.focus(pending.reply);
     }
   }
   // The navigation panels open beside the right-hand rail, as in desktop PDF editors.
@@ -1798,7 +1860,7 @@ export function createEditor({
       // The bar's color is the open note's too: a note being written took the one before.
       if (tool === 'note' && noteEdit && !noteEdit.color.disabled) {
         noteEdit.color.value = color;
-        updateStatus();
+        noteEdit.color.dispatchEvent(new Event('input'));
       }
       if (textEdit) {
         textEdit.hex = color;
@@ -3028,7 +3090,12 @@ export function createEditor({
     pageForms.setBusy(busy || !pageReady, { locked: !access().fill });
     pageImages.setBusy(busy || !pageReady || !access().edit);
     const pendingText =
-      pendingTextEdit() || pendingNoteEdit() || pageForms.draft.dirty || pageImages.dirty;
+      pendingTextEdit() ||
+      pendingNoteEdit() ||
+      pendingMarkupText() ||
+      pendingReply() ||
+      pageForms.draft.dirty ||
+      pageImages.dirty;
     const unsaved = session.dirty || pendingText || protectionDirty;
     const title = `${unsaved ? '* ' : ''}${shownTitle || name} · PDF Kalam`;
     if (document.title !== title) document.title = title;
@@ -3083,7 +3150,7 @@ export function createEditor({
       control.disabled = markupDisabled;
     };
     highlightTargets.querySelectorAll('button').forEach(setMarkupDisabled);
-    properties.root.querySelectorAll('[data-markup-mutation]').forEach(setMarkupDisabled);
+    comments.el.querySelectorAll('[data-markup-mutation]').forEach(setMarkupDisabled);
     setStepOff(
       undoButton,
       busy || (!session.past.length && !pendingText && !pageForms.draft.past.length),
@@ -3093,6 +3160,8 @@ export function createEditor({
       busy ||
         pendingTextEdit() ||
         pendingNoteEdit() ||
+        pendingMarkupText() ||
+        pendingReply() ||
         pageImages.dirty ||
         (!pageForms.draft.future.length && (pageForms.draft.dirty || !session.future.length)),
     );
@@ -3281,7 +3350,7 @@ export function createEditor({
     clearHighlightSelection();
     selectedHighlight = null;
     highlightTargets.replaceChildren();
-    properties.clear('highlight');
+    comments.clear('highlight');
     closeNoteEditor();
     noteTargets.replaceChildren();
     gesture = null;
@@ -4568,7 +4637,7 @@ export function createEditor({
             ...selection,
             hex: color,
             kind: markupKind.value,
-            author: getUser()?.username || '',
+            author: authorName(),
           });
         // On the selected glyphs: the selection's line boxes can reach into the next line.
         const { addRedactionMarks, selectionRedactionRects } = await loadRedaction();
@@ -4635,7 +4704,7 @@ export function createEditor({
   function renderHighlightTargets() {
     highlightTargets.hidden = tool !== 'select';
     highlightTargets.replaceChildren();
-    properties.clear('highlight');
+    comments.clear('highlight');
     if (tool !== 'select' || !viewport) return;
     for (const entry of highlights) {
       const label = MARKUP_KINDS[entry.kind].label;
@@ -4673,15 +4742,14 @@ export function createEditor({
               cancelTextSelection();
               const ordinal = highlights.indexOf(entry);
               await finishDrafts();
+              await showCommentsPanel();
               pageImages.close();
               annotationLayer.clear();
               // Finishing a related note may detach this reply and assign it a new ID.
               selectedHighlight = highlights.find((h) => h.id === entry.id) || highlights[ordinal];
               renderHighlightTargets();
-              if (canFocusSelection(focusFrom))
-                properties.root
-                  .querySelector('.highlight-edit-panel input')
-                  ?.focus({ preventScroll: true });
+              if (canFocusSelection(focusFrom) || !document.activeElement?.isConnected)
+                comments.focus();
             });
             keep();
           }),
@@ -4696,6 +4764,9 @@ export function createEditor({
         highlightTargets.append(target);
       });
     }
+    // Words typed and not yet saved go on in the card that takes this one's place.
+    const draft = markupEdit;
+    markupEdit = null;
     if (!selectedHighlight) return;
     const entry = selectedHighlight,
       label = MARKUP_KINDS[entry.kind].label,
@@ -4732,9 +4803,7 @@ export function createEditor({
             if (!selectedHighlight || !access().annotate) return;
             renderHighlightTargets();
             if (document.activeElement === document.body)
-              properties.root
-                .querySelector('.highlight-edit-panel input')
-                ?.focus({ preventScroll: true });
+              comments.el.querySelector('.comment-card input')?.focus({ preventScroll: true });
           } catch (error) {
             picker.value = entry.hex;
             if (!destroyed && picker.isConnected && document.activeElement === document.body)
@@ -4744,24 +4813,6 @@ export function createEditor({
         }),
       ),
     });
-    const panel = el(
-      'div',
-      {
-        class: 'highlight-edit-panel',
-        role: 'group',
-        'aria-label': `${editable ? 'Edit' : 'Read'} ${label}`,
-      },
-      editable && picker,
-      editable &&
-        button(
-          `Delete ${label}`,
-          'Trash2',
-          safe((e) => deleteHighlight(entry, e.currentTarget)),
-          'text-btn',
-          { 'data-markup-mutation': '' },
-        ),
-      iconButton(`Close ${label} editor`, 'X', closeHighlightEditor),
-    );
     // Its replies and review status, as every other comment shows them.
     const found = threadOf(entry.id);
     const thread =
@@ -4769,32 +4820,81 @@ export function createEditor({
       commentThread(found, (operation, message, control) =>
         changeHighlightThread(entry, operation, message, control),
       );
-    // Who marked it, when, and what they wrote: a markup's words were shown nowhere in full.
     const date = found?.modified ?? found?.created;
-    const meta = [
-      found?.author,
-      date?.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    const words = entry.text.trim();
-    properties.show(
-      'highlight',
-      Label,
-      thread || meta || words
-        ? el(
-            'div',
-            { class: 'annotation-props' },
-            meta ? el('p', { class: 'muted annotation-meta' }, meta) : null,
-            words ? el('p', { class: 'markup-comment', dir: 'auto' }, words) : null,
-            panel,
-            thread && thread.status,
-            thread && thread.replies,
-            thread && thread.replyText,
-            thread && el('div', { class: 'annotation-actions' }, thread.replyButton),
-          )
-        : panel,
+    const locked = !editable || !!found?.lockedContents;
+    const textarea = el('textarea', {
+      class: 'input note-text',
+      dir: 'auto',
+      rows: 2,
+      maxlength: 5000,
+      placeholder: 'Write a comment',
+      'aria-label': 'Comment text',
+      readOnly: locked,
+      oninput: updateStatus,
+    });
+    const saved = entry.text.replace(/\r\n?/g, '\n').trim();
+    textarea.value = draft?.id === entry.id && !locked ? draft.textarea.value : saved;
+    markupEdit = { id: entry.id, page: pageIndex, textarea, saved };
+    const card = commentCard(
+      {
+        id: entry.id,
+        glyph: COMMENT_KINDS[found?.subtype]?.icon ?? 'Highlighter',
+        hex: entry.hex,
+        meta: [found?.author, commentDate(date)].filter(Boolean).join(' · ') || Label,
+        remove:
+          editable &&
+          iconButton(
+            `Delete ${label}`,
+            'Trash2',
+            safe((e) => deleteHighlight(entry, e.currentTarget)),
+            { 'data-markup-mutation': '' },
+          ),
+        attrs: { 'aria-label': `${editable ? 'Edit' : 'Read'} ${label}` },
+      },
+      textarea,
+      editable && colorChoices(picker),
+      thread && thread.replies,
+      thread && thread.replyBox,
+      thread && thread.status,
     );
+    card.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        markupEdit = null;
+        closeHighlightEditor();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        safe(async () => {
+          await finishDrafts();
+          if (selectedHighlight) closeHighlightEditor();
+        })();
+      }
+    });
+    comments.show('highlight', entry.id, pageIndex, card);
+  }
+  function pendingMarkupText() {
+    return !!markupEdit && markupEdit.textarea.value.trim() !== markupEdit.saved;
+  }
+  /** Save the words typed in the selected markup's card. */
+  async function finishMarkupText() {
+    if (!pendingMarkupText()) return;
+    if (busy) throw new Error('Please wait for the current edit to finish.');
+    const edit = markupEdit,
+      contents = edit.textarea.value.trim();
+    markupEdit = null;
+    try {
+      await mutate(
+        (doc) => editAnnotation(doc, edit.page, edit.id, { contents }),
+        null,
+        'annotate',
+        { retainScale: true },
+      );
+    } catch (error) {
+      if (edit.textarea.isConnected) markupEdit = edit;
+      throw error;
+    }
   }
   /** Reply to the selected markup or set its status, keeping it selected afterwards. */
   async function changeHighlightThread(entry, operation, message, control) {
@@ -4809,20 +4909,20 @@ export function createEditor({
     selectedHighlight = highlights.find((h) => h.id === entry.id) || highlights[ordinal] || null;
     if (!selectedHighlight) return;
     renderHighlightTargets();
-    properties.root.querySelector(`[aria-label="${control}"]`)?.focus({ preventScroll: true });
+    editingControl(`[aria-label="${control}"]`)?.focus({ preventScroll: true });
   }
   /** The selected markup's or note's panel as left, for a redraw of the page that clears it. */
   function heldSelection() {
     const kind = selectedHighlight ? 'highlight' : noteEdit?.entry ? 'note' : null;
     if (!kind) return null;
     const active = document.activeElement;
-    const held = properties.root.contains(active) ? active : null;
+    const held = inEditingPanels(active) ? active : null;
     const targets = kind === 'note' ? noteTargets : highlightTargets;
     return {
       kind,
       id: kind === 'note' ? noteEdit.entry.id : selectedHighlight.id,
       page: pageIndex,
-      reply: properties.root.querySelector('[data-control="reply"]')?.value ?? '',
+      reply: editingControl('[data-control="reply"]')?.value ?? '',
       label: held?.getAttribute('aria-label'),
       // Or its place on the page, when that has the keyboard.
       target: targets.contains(active) ? [...targets.children].indexOf(active) : -1,
@@ -4846,14 +4946,14 @@ export function createEditor({
       if (!selectedHighlight) return;
       renderHighlightTargets();
     }
-    const reply = properties.root.querySelector('[data-control="reply"]');
+    const reply = editingControl('[data-control="reply"]');
     if (reply && held.reply) reply.value = held.reply;
     // Saving the note's words handed the keyboard to the page meanwhile.
     if (!canFocusSelection(null)) return;
     const targets = held.kind === 'note' ? noteTargets : highlightTargets;
     if (held.target >= 0) targets.children[held.target]?.focus({ preventScroll: true });
     if (!held.label) return;
-    const control = [...properties.root.querySelectorAll('[aria-label]')].find(
+    const control = [...comments.el.querySelectorAll('.comment-card [aria-label]')].find(
       (node) => node.getAttribute('aria-label') === held.label,
     );
     control?.focus({ preventScroll: true });
@@ -6376,7 +6476,8 @@ export function createEditor({
   let finishingForms;
   /** Saves the words typed into the selected comment's Comment field, which saves on change. */
   let annotationTextDraft = null;
-  async function finishDrafts(skipImages = false, { noteMoving = false } = {}) {
+  async function finishDrafts(skipImages = false, { noteMoving = false, keepReply = false } = {}) {
+    if (!keepReply && !noteMoving && pendingReply()) await replyDraft.send();
     await annotationLayer.finish();
     // A note's move is saved first (it saves the other drafts, without waiting for itself).
     if (!noteMoving && (noteNudge || noteMove)) await saveNoteNudge();
@@ -6386,6 +6487,7 @@ export function createEditor({
     if (!skipImages) await pageImages.finish();
     await finishTextEdit();
     await finishNoteEdit();
+    await finishMarkupText();
     if (finishingForms) return finishingForms;
     if (!pageForms.draft.dirty) {
       pageForms.clearHistory();
@@ -7128,7 +7230,7 @@ export function createEditor({
   /** Draw a mark, or, for the Redact tool's area marks, add a redaction mark over it. */
   async function drawOrRedact(doc, page, mark) {
     if (mark.type !== 'highlight' || mark.kind !== 'redact')
-      return drawMark(doc, page, { ...mark, author: getUser()?.username || '' });
+      return drawMark(doc, page, { ...mark, author: authorName() });
     const { x, y, width, height } = mark.rect;
     const { addRedactionMarks } = await loadRedaction();
     return addRedactionMarks(doc, page, [[x, y, x + width, y + height]], redactionStyle);
@@ -7542,6 +7644,13 @@ export function createEditor({
     cancelTextSelection();
     await finishDrafts();
     if (busy || !pageReady || destroyed || (!point && !entry)) return;
+    // A new icon hangs right and down from the click as the page is shown, turned or not. Its
+    // place is taken before the panel opens, which can change the page's size.
+    const size = NOTE_SIZE / viewport.userUnit;
+    const corner = entry ? null : readerRectOnPage(point, size, size);
+    await showCommentsPanel();
+    if (entry) entry = notes.find((note) => note.id === entry.id);
+    if (busy || !pageReady || destroyed || (!corner && !entry)) return;
     pageImages.close();
     annotationLayer.clear();
     selectedHighlight = null;
@@ -7551,7 +7660,7 @@ export function createEditor({
       // Each comment field and comment shown takes its direction from its own words, so
       // Hebrew or Arabic reads right to left with its punctuation at the right end.
       dir: 'auto',
-      rows: 4,
+      rows: 3,
       maxlength: 5000,
       placeholder: 'Write a note',
       'aria-label': entry ? 'Note text' : 'New note text',
@@ -7569,14 +7678,6 @@ export function createEditor({
       // A note already on the page shows its new color there at once, not when it is closed.
       onchange: () => entry && safe(() => applyNoteColor(entry))(),
     });
-    const when = entry?.modified?.toLocaleString(undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-    const meta =
-      entry && (entry.author || when)
-        ? el('p', { class: 'note-meta muted' }, [entry.author, when].filter(Boolean).join(' · '))
-        : null;
     const error = el('p', { class: 'text-edit-error', role: 'alert', hidden: true });
     // The note's replies and review status, as every other comment shows them.
     const found = entry && threadOf(entry.id);
@@ -7588,43 +7689,38 @@ export function createEditor({
     const readOnly = !!entry?.readOnly || !access().annotate;
     textarea.readOnly = readOnly || !!entry?.contentsLocked;
     colorPick.disabled = readOnly || !!entry?.propertiesLocked;
-    const panel = el(
-      'div',
+    const panel = commentCard(
       {
-        class: 'note-editor',
-        role: 'group',
-        'aria-label': entry ? (readOnly ? 'Read note' : 'Edit note') : 'New note',
+        id: entry?.id ?? '',
+        glyph: 'StickyNote',
+        hex: colorPick.value,
+        meta: entry
+          ? [entry.author, commentDate(entry.modified)].filter(Boolean).join(' · ')
+          : 'New note',
+        remove:
+          entry &&
+          !readOnly &&
+          !entry.propertiesLocked &&
+          iconButton(
+            'Delete note',
+            'Trash2',
+            safe(() => finishNoteEdit(true)),
+          ),
+        attrs: {
+          class: 'note-editor',
+          'aria-label': entry ? (readOnly ? 'Read note' : 'Edit note') : 'New note',
+        },
       },
-      meta,
       textarea,
       entry?.contentsLocked && el('p', { class: 'muted' }, 'Text is locked for this note.'),
       error,
-      thread && thread.status,
+      colorChoices(colorPick),
       thread && thread.replies,
-      thread && thread.replyText,
-      thread && el('div', { class: 'annotation-actions' }, thread.replyButton),
-      el(
-        'div',
-        { class: 'note-editor-actions' },
-        colorPick,
-        button(
-          'Close',
-          'X',
-          safe(() => finishNoteEdit()),
-          'btn',
-          { 'aria-label': 'Close note' },
-        ),
-        entry &&
-          !readOnly &&
-          !entry.propertiesLocked &&
-          button(
-            'Delete',
-            'Trash2',
-            safe(() => finishNoteEdit(true)),
-            'btn danger',
-            { 'aria-label': 'Delete note' },
-          ),
-      ),
+      thread && thread.replyBox,
+      thread && thread.status,
+    );
+    colorPick.addEventListener('input', () =>
+      panel.querySelector('.comment-swatch').replaceWith(commentSwatch('StickyNote', colorPick.value)),
     );
     panel.addEventListener('keydown', (e) => {
       // Input-method confirmation and cancellation must leave the note draft intact.
@@ -7640,9 +7736,6 @@ export function createEditor({
       }
     });
     textarea.addEventListener('input', updateStatus);
-    // A new icon hangs right and down from the click as the page is shown, turned or not.
-    const size = NOTE_SIZE / viewport.userUnit;
-    const corner = entry ? null : readerRectOnPage(point, size, size);
     noteEdit = {
       entry,
       point: entry ? { x: entry.x, y: entry.y } : { x: corner.x, y: corner.y + corner.height },
@@ -7652,7 +7745,7 @@ export function createEditor({
       error,
       page: pageIndex,
     };
-    properties.show('note', entry ? 'Note' : 'New note', panel);
+    comments.show('note', entry?.id ?? '', pageIndex, panel);
     renderNoteTargets();
     syncNoteColor();
     if (canFocus()) textarea.focus({ preventScroll: true });
@@ -7688,8 +7781,7 @@ export function createEditor({
     const again = notes.find((note) => note.id === current.id) || notes[ordinal];
     if (!again || destroyed || noteEdit || !['select', 'note'].includes(tool)) return;
     await openNoteEditor({ entry: again, canFocus: () => false });
-    properties.root
-      .querySelector(`.note-editor [aria-label="${control}"]`)
+    editingControl(`[aria-label="${control}"]`)
       ?.focus({ preventScroll: true });
   }
   function closeNoteEditor() {
@@ -7697,7 +7789,7 @@ export function createEditor({
     if (!open) return;
     noteEdit = null;
     open.panel.remove();
-    properties.clear('note');
+    comments.clear('note');
     syncNoteColor();
     renderNoteTargets();
     updateStatus();
@@ -7743,7 +7835,7 @@ export function createEditor({
                 y: edit.point.y,
                 text,
                 hex,
-                author: getUser()?.username || '',
+                author: authorName(),
               }),
         null,
         'annotate',
@@ -7752,7 +7844,7 @@ export function createEditor({
     } catch (error) {
       noteEdit = edit;
       edit.panel.inert = false;
-      properties.show('note', edit.entry ? 'Note' : 'New note', edit.panel);
+      comments.show('note', edit.entry?.id ?? '', edit.page, edit.panel);
       edit.error.textContent = error.message;
       edit.error.hidden = false;
       if (document.activeElement === document.body || document.activeElement === priorFocus)
@@ -7761,7 +7853,7 @@ export function createEditor({
       throw error;
     }
     edit.panel.remove();
-    properties.clear('note');
+    comments.clear('note');
     if (!remove) toolColors.note = hex;
     syncNoteColor();
     returnFocus();
@@ -11933,7 +12025,7 @@ export function createEditor({
   async function addMeasurement(page, kind, points) {
     const scale = { ...measureScale, userUnit: viewport.userUnit };
     const label = measureLabel(kind === 'area' ? 'area' : 'distance', points, scale);
-    const author = getUser()?.username || '';
+    const author = authorName();
     const xs = points.map((p) => p.x),
       ys = points.map((p) => p.y);
     const center =
@@ -11986,7 +12078,7 @@ export function createEditor({
   }
   /** Place the comment a gesture drew: a text box, a callout, a shape, or a pencil stroke. */
   async function placeComment(g, end) {
-    const author = getUser()?.username || '';
+    const author = authorName();
     const hex = g.hex;
     // At least half a point, in the page's own units, which may be larger than points.
     const width = Math.max(0.5 / viewport.userUnit, g.width);
@@ -12095,6 +12187,9 @@ export function createEditor({
     if (!destroyed && document.activeElement === document.body)
       overlay.focus({ preventScroll: true });
   }
+  function pendingReply() {
+    return !!replyDraft?.field.isConnected && !!replyDraft.field.value.trim();
+  }
   /**
    * A comment's review status, its replies (and theirs, beneath them), and a box to reply:
    * the same controls for every kind of comment. `run(operation, message, control)` applies
@@ -12102,7 +12197,7 @@ export function createEditor({
    * panels that are drawn again afterwards to give the keyboard focus back to.
    */
   function commentThread(entry, run) {
-    const author = () => getUser()?.username || '';
+    const author = authorName;
     const status = el(
       'select',
       {
@@ -12125,7 +12220,9 @@ export function createEditor({
     const replyText = el('textarea', {
       class: 'input',
       dir: 'auto',
-      rows: 2,
+      rows: 1,
+      readOnly: !access().annotate,
+      oninput: updateStatus,
       placeholder: 'Write a reply',
       'data-control': 'reply',
       'aria-label': 'Reply text',
@@ -12135,25 +12232,28 @@ export function createEditor({
       if (!text) return;
       // A panel drawn again while the reply is added does not carry it over as a draft.
       replyText.dataset.sent = replyText.value;
+      replyText.value = '';
       try {
         await run(
           (doc, id) => addReply(doc, pageIndex, id, { text, author: author() }),
           'Reply added.',
           'Reply text',
         );
+      } catch (error) {
+        replyText.value = text;
+        throw error;
       } finally {
         delete replyText.dataset.sent;
       }
     });
-    // In a note's panel Ctrl+Enter saves the note; in the reply box it sends the reply.
+    replyDraft = { field: replyText, send: reply };
+    // Enter sends the reply; Shift+Enter starts another line in it.
     replyText.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
       e.preventDefault();
       e.stopPropagation();
       reply();
     });
-    const when = (date) =>
-      date ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const replySnippet = (item) => {
       const words = [
         ...String(item.contents || '')
@@ -12174,7 +12274,7 @@ export function createEditor({
             el(
               'span',
               { class: 'reply-meta muted' },
-              [item.author, when(item.modified)].filter(Boolean).join(' · '),
+              [item.author, commentDate(item.modified)].filter(Boolean).join(' · '),
             ),
             // A reply sent by mistake, or no longer wanted, can be taken back as in other
             // PDF editors; replies to it go with it. Named with its first words too: one
@@ -12207,13 +12307,21 @@ export function createEditor({
         replies.length > 0 &&
         el('ul', { class: 'annotation-replies', 'aria-label': 'Replies' }, ...replies),
       replyText,
-      replyButton: button('Reply', null, reply, 'btn', { disabled: !access().annotate }),
+      replyBox: el(
+        'div',
+        { class: 'reply-box' },
+        replyText,
+        iconButton('Reply', 'Send', reply, { disabled: !access().annotate }),
+      ),
     };
   }
   /** The selected comment's text, look, replies, and review status in the properties panel. */
   function showAnnotationProperties(entry) {
     annotationTextDraft = null;
-    if (!entry) return properties.clear('annotation');
+    if (!entry) {
+      comments.clear('annotation');
+      return properties.clear('annotation');
+    }
     // A stamp keeps its own art and a read-only comment takes no change: offer only what applies.
     const editable = entry.editable && !entry.locked && !entry.readOnly && access().annotate;
     const accepts = (key) => editable && annotationAccepts(entry.subtype, key);
@@ -12235,7 +12343,8 @@ export function createEditor({
       dir: 'auto',
       rows: 3,
       maxlength: 20000,
-      'aria-label': entry.subtype === 'FreeText' ? 'Text' : 'Comment',
+      'aria-label': entry.subtype === 'FreeText' ? 'Text' : 'Comment text',
+      placeholder: 'Write a comment',
       readOnly: !!entry.lockedContents || !!entry.readOnly || !access().annotate,
     });
     text.value = entry.contents || '';
@@ -12468,28 +12577,40 @@ export function createEditor({
           ),
         )
       : [];
-    const when = (date) =>
-      date ? date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const thread = commentThread(entry, async (operation, message, control) => {
       await saveText();
       await mutate((doc) => operation(doc, entry.id), message, 'annotate', { retainScale: true });
       // A reply sent leaves the reply box ready for the next, as for notes and markups.
       const active = document.activeElement;
-      if (!destroyed && (active === document.body || properties.root.contains(active)))
-        [...properties.root.querySelectorAll('.annotation-props [aria-label]')]
+      if (!destroyed && (active === document.body || inEditingPanels(active)))
+        [...comments.el.querySelectorAll('.comment-card [aria-label]')]
           .find((node) => node.getAttribute('aria-label') === control)
           ?.focus({ preventScroll: true });
     });
-    const panel = el(
-      'div',
-      { class: 'annotation-props', 'data-comment-id': entry.id },
-      el(
-        'p',
-        { class: 'muted annotation-meta' },
-        [entry.author, when(entry.modified)].filter(Boolean).join(' · ') || entry.kind,
-      ),
+    // A text box is known by its frame's color, when it has a frame, as other kinds by theirs.
+    const colorKey = entry.subtype === 'FreeText' && entry.borderColor ? 'borderColor' : 'color';
+    const shownColor = entry[colorKey] || '#e5322d';
+    const cardColor = el('input', {
+      type: 'color',
+      value: shownColor,
+      'aria-label': 'Comment color',
+      disabled: !accepts(colorKey),
+      onchange: () => apply({ [colorKey]: cardColor.value }),
+    });
+    const removable = !entry.locked && !entry.readOnly && access().annotate;
+    const card = commentCard(
+      {
+        id: entry.id,
+        glyph: COMMENT_KINDS[entry.subtype]?.icon ?? 'Pencil',
+        hex: shownColor,
+        meta:
+          [entry.author, commentDate(entry.modified)].filter(Boolean).join(' · ') || entry.kind,
+        remove:
+          removable &&
+          iconButton('Delete comment', 'Trash2', () => afterText(() => removeAnnotation(entry))),
+        attrs: { 'aria-label': entry.kind },
+      },
       text,
-      // A paperclip's file is saved from the paperclip itself, as well as from Attachments.
       entry.fileName &&
         button(
           `Save ${entry.fileName}`,
@@ -12502,6 +12623,14 @@ export function createEditor({
           }),
           'btn',
         ),
+      accepts(colorKey) && colorChoices(cardColor),
+      thread.replies,
+      thread.replyBox,
+      thread.status,
+    );
+    const panel = el(
+      'div',
+      { class: 'annotation-props', 'data-comment-id': entry.id },
       el(
         'div',
         { class: 'annotation-style' },
@@ -12525,13 +12654,17 @@ export function createEditor({
           ),
         ),
       ),
-      thread.status,
-      thread.replies,
-      thread.replyText,
       el(
         'div',
         { class: 'annotation-actions' },
-        thread.replyButton,
+        button(
+          'Open comment',
+          'MessageSquareText',
+          safe(async () => {
+            await showCommentsPanel();
+            comments.focus();
+          }),
+        ),
         button('Delete', 'Trash2', () => afterText(() => removeAnnotation(entry)), 'btn danger', {
           disabled: entry.locked || entry.readOnly || !access().annotate,
         }),
@@ -12541,15 +12674,22 @@ export function createEditor({
     const previous = properties.root.querySelector(
       `.annotation-props[data-comment-id="${entry.id}"]`,
     );
+    const before = comments.el.querySelector(
+      `.comment-card[data-comment-id="${CSS.escape(entry.id)}"]`,
+    );
     const scroller = previous?.parentElement,
       scrollTop = scroller?.scrollTop;
     const active = document.activeElement;
-    const held = previous?.contains(active) ? active.getAttribute('aria-label') : null;
+    const held =
+      previous?.contains(active) || before?.contains(active)
+        ? active.getAttribute('aria-label')
+        : null;
+    const heldIn = before?.contains(active) ? card : panel;
     // Words typed and not yet saved or sent stay in their fields, where typing goes on.
-    const typed = previous?.drafts?.();
+    const typed = before?.drafts?.();
     if (typed?.text != null && !text.readOnly) text.value = typed.text;
     if (typed?.reply) thread.replyText.value = typed.reply;
-    panel.drafts = () => {
+    card.drafts = () => {
       const sent = thread.replyText.dataset.sent ?? '';
       const reply = thread.replyText.value;
       return {
@@ -12566,7 +12706,7 @@ export function createEditor({
     });
     // Escape lets go of the comment from its settings too, as from the comment itself; words
     // typed into its text are kept.
-    panel.addEventListener('keydown', (e) => {
+    const escape = (e) => {
       if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
       e.preventDefault();
       e.stopPropagation();
@@ -12576,12 +12716,15 @@ export function createEditor({
         annotationLayer.clear();
         overlay.focus({ preventScroll: true });
       })();
-    });
+    };
+    panel.addEventListener('keydown', escape);
+    card.addEventListener('keydown', escape);
+    comments.show('annotation', entry.id, pageIndex, card);
     properties.show('annotation', entry.kind, panel);
     if (previous && scroller === panel.parentElement) scroller.scrollTop = scrollTop;
     const control =
       held &&
-      [...panel.querySelectorAll('[aria-label]')].find(
+      [...heldIn.querySelectorAll('[aria-label]')].find(
         (node) => node.getAttribute('aria-label') === held,
       );
     control?.focus({ preventScroll: true });
@@ -15516,6 +15659,8 @@ export function createEditor({
         (busy && !initializing && !readingOnly) ||
         pendingTextEdit() ||
         pendingNoteEdit() ||
+        pendingMarkupText() ||
+        pendingReply() ||
         pageForms.draft.dirty ||
         pageImages.dirty
       );

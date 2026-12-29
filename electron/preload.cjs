@@ -3,6 +3,9 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
 
 contextBridge.exposeInMainWorld('desktop', {
+  /** Who signs the comments: the account at once, and the person's full name when it is known. */
+  account: ipcRenderer.sendSync('account'),
+  person: call('person'),
   language: ipcRenderer.sendSync('language'),
   setLanguage: call('set-language'),
   open: call('open'),

@@ -2,6 +2,18 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## Próxima versión
+
+- Los comentarios se escriben, se cambian de color, se responden y se borran en el propio panel de
+  comentarios. Se guardan al pulsar fuera; Esc deja el texto como estaba.
+- Al pulsar una nota o un resaltado en la página se abre su comentario en el panel. Las notas nuevas
+  también se escriben ahí, y a los resaltados se les puede poner texto.
+- Al pasar el ratón por un comentario de la lista salen los botones de responder y borrar.
+- En formas y cuadros de texto, el cuadro de abajo a la izquierda queda para el grosor, el tamaño,
+  el relleno y la opacidad.
+- Los comentarios van firmados con el nombre completo de la persona en Windows o, si su cuenta no lo
+  tiene, con el de usuario. Antes ponía «Local workspace».
+
 ## 0.8.3 (29 de diciembre de 2026)
 
 - Al escribir o modificar un texto hay un botón de enlace, junto a negrita y cursiva. El enlace va

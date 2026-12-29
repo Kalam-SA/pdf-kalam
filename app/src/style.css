@@ -1072,9 +1072,6 @@ puter-user-menu::part(apps-panel) {
 .properties-content input[type='number'] {
   min-height: 32px;
 }
-.properties-content .highlight-edit-panel {
-  flex-wrap: wrap;
-}
 .text-edit-handles {
   position: absolute;
   z-index: 7;
@@ -1298,6 +1295,137 @@ puter-user-menu::part(apps-panel) {
   color: var(--comment-ink, var(--ink));
   /* Not the orange of the commands, which could not be told from a yellow or red mark. */
   --ico-mono: var(--comment-ink, var(--ink));
+}
+/* What is done with a comment, over the end of its row while the pointer is there. */
+.comments-list > li {
+  position: relative;
+}
+.comment-item-actions {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  display: none;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.comments-list > li:hover:not(.is-open) .comment-item-actions {
+  display: flex;
+}
+.comments-list > li:hover:not(.is-open) .comment-item {
+  background: var(--surface-2);
+  padding-right: 62px;
+}
+.comment-item-actions .icon-btn,
+.comment-card-head .icon-btn,
+.reply-box .icon-btn {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+}
+/* The open comment: read, written, colored, answered and deleted in its place in the list. */
+.comment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 4px 0 8px;
+  padding: 8px 10px 10px;
+  border: 1.5px solid var(--brand);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.comment-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.comment-card-head .comment-meta {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.comment-card textarea {
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.color-choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.color-dot {
+  flex: none;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 50%;
+  background: var(--dot);
+  cursor: pointer;
+}
+.color-dot[aria-pressed='true'],
+.color-other.is-chosen {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.color-dot:focus-visible,
+.color-other:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.color-dot:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.color-other {
+  background: conic-gradient(#e33, #ec3, #3b5, #38d, #a3c, #e33);
+}
+.color-other.is-chosen {
+  background: var(--dot);
+}
+.color-other input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* Drawn with line icons, in the orange of the other commands. */
+.comment-item-actions .icon-btn,
+.reply-box .icon-btn {
+  color: var(--ico-mono);
+}
+.comment-card .annotation-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+.comment-card .annotation-status select {
+  min-height: 28px;
+  padding-block: 3px;
+  font-size: 12px;
+}
+.reply-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.reply-box textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 8px;
+  field-sizing: content;
+  max-height: 160px;
+  resize: none;
 }
 .comment-body {
   display: flex;
@@ -1815,59 +1943,9 @@ puter-user-menu::part(apps-panel) {
   outline: 2px solid var(--brand);
   outline-offset: 1px;
 }
-.note-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  color: var(--ink);
-  background: var(--surface);
-  border-radius: 8px;
-}
-.note-editor .note-text {
-  width: 100%;
-  min-height: 84px;
-  font-size: 13px;
-  line-height: 1.45;
-  resize: vertical;
-}
 .note-meta {
   font-size: 11px;
   margin: 0;
-}
-.note-editor-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.note-editor-actions .btn {
-  font-size: 11px;
-  padding: 5px 8px;
-  min-height: 30px;
-}
-.note-editor-actions input[type='color'] {
-  width: 30px;
-  height: 30px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-.highlight-edit-panel {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  pointer-events: auto;
-  z-index: 2;
-}
-.highlight-edit-panel input[type='color'] {
-  width: 36px;
-  height: 32px;
-  border: 0;
-  padding: 2px;
-  background: transparent;
 }
 .image-targets,
 .image-preview,

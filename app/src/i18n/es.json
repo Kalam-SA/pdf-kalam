@@ -2152,5 +2152,17 @@
  "Added an sRGB output intent.": "Añadido un perfil de salida sRGB.",
  "Removed annotation colour hints that need an RGB output intent.": "Quitados los colores de anotaciones que necesitan un perfil de salida RGB.",
  "a CMYK (SWOP) profile": "un perfil CMYK (SWOP)",
- "Mapped Device{0} colour to {1} with a Default{2} colour space.": "Color Device{0} asignado a {1} con un espacio de color Default{2}."
+ "Mapped Device{0} colour to {1} with a Default{2} colour space.": "Color Device{0} asignado a {1} con un espacio de color Default{2}.",
+ "Yellow": "Amarillo",
+ "Red": "Rojo",
+ "Blue": "Azul",
+ "Green": "Verde",
+ "Purple": "Morado",
+ "Another color": "Otro color",
+ "Comment color": "Color del comentario",
+ "Open comment": "Abrir comentario",
+ "Delete comment": "Eliminar comentario",
+ "Write a comment": "Escribe un comentario",
+ "Comment text": "Texto del comentario",
+ "Comment deleted. Undo brings it back.": "Comentario eliminado. Deshacer lo recupera."
 }
