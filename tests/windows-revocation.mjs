@@ -121,7 +121,9 @@ const ask = async (command, names, days = -100) => {
   run.child.stdin.end(names.map((name) => der(name).toString('base64')).join('\n'));
   const { stdout, stderr, code } = await run.catch((error) => error);
   assert.ok(stdout, `No answer: ${code} ${stderr}`);
-  return JSON.parse(stdout);
+  const answer = JSON.parse(stdout);
+  assert.ok(!answer.error, stdout);
+  return answer;
 };
 const dayOf = (days) => stamp(days).replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3');
 

@@ -164,7 +164,8 @@ static class Program
         }
         List<string> names = new List<string>();
         if (problems != 0)
-            foreach (string name in problems.ToString().Split(',')) names.Add(Quote(name.Trim()));
+            // Mono has a Split(char) of its own, which .NET Framework lacks.
+            foreach (string name in problems.ToString().Split(new char[] { ',' })) names.Add(Quote(name.Trim()));
         List<string> items = new List<string>();
         foreach (X509Certificate2 certificate in chain)
             items.Add(Quote(Convert.ToBase64String(certificate.RawData)));
