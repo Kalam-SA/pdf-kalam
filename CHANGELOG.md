@@ -2,6 +2,13 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## Próxima versión
+
+- Los campos de fecha nuevos de un formulario piden día/mes/año cuando el programa está en español.
+- «Detectar campos» reconoce las casillas seguidas de un código (una letra o número en cada una)
+  como un solo campo, en lugar de una casilla de verificación por cada una.
+- Corregido el texto que dice cuántos campos se han encontrado.
+
 ## 0.8.2 (29 de diciembre de 2026)
 
 - Al validar una firma se comprueba si el certificado está revocado. Windows se lo pregunta por
