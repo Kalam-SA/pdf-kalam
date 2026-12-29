@@ -8,7 +8,16 @@
  *
  * A Picture is { key, mime: 'image/png' | 'image/jpeg', extension, bytes, width, height }.
  */
-import { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray } from 'pdf-lib';
+import {
+  PDFDocument,
+  PDFDict,
+  PDFName,
+  PDFRawStream,
+  PDFRef,
+  PDFArray,
+  decodePDFRawStream,
+} from 'pdf-lib';
+import { isNameless, nameInFontFile } from './installed-fonts.js';
 import { crc32 } from '../lib/crc32.js';
 import { zlibDeflate } from './ooxml-zip.js';
 import { prepareImageOrientation } from './image-orientation.js';
@@ -176,7 +185,11 @@ async function bitmapPng(bitmap, orientation) {
   if (typeof OffscreenCanvas !== 'function') return null;
   const { matrix, width, height } = orientation
     ? turn(orientation, bitmap.width, bitmap.height)
-    : { matrix: [1, 0, 0, 1, 0, 0], width: bitmap.width, height: bitmap.height };
+    : {
+        matrix: [1, 0, 0, 1, 0, 0],
+        width: bitmap.width,
+        height: bitmap.height,
+      };
   const canvas = new OffscreenCanvas(width, height);
   const context = canvas.getContext('2d');
   context.setTransform(...matrix);
@@ -257,6 +270,36 @@ function passthroughJpeg(doc, ref) {
 }
 
 /**
+ * PDF Kalam: “Microsoft Print to PDF” calls every font CIDFont+F1, CIDFont+F2… and leaves the
+ * real name in the font file. The names the PDF gives -> the fonts' own.
+ */
+function fontFileNames(doc) {
+  const names = new Map(),
+    unsure = new Set();
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    try {
+      // The font itself, or the one that a composite font is made of.
+      const parts = object.lookup(PDFName.of('DescendantFonts'));
+      const own = parts instanceof PDFArray && parts.size() ? parts.lookup(0) : object;
+      const face = own instanceof PDFDict && own.lookup(PDFName.of('FontDescriptor'));
+      if (!(face instanceof PDFDict)) continue;
+      const given = object.lookupMaybe(PDFName.of('BaseFont'), PDFName)?.decodeText();
+      const file = face.lookup(PDFName.of('FontFile2'));
+      if (!given || !isNameless(given) || !(file instanceof PDFRawStream)) continue;
+      const real = nameInFontFile(decodePDFRawStream(file).decode());
+      if (!real) continue;
+      if (names.has(given) && names.get(given) !== real) unsure.add(given);
+      names.set(given, real);
+    } catch {
+      /* A damaged font keeps the name the PDF gives it. */
+    }
+  }
+  for (const given of unsure) names.delete(given);
+  return names;
+}
+
+/**
  * Resolves the images a PDF.js page paints into Pictures, caching by image object so a picture
  * drawn many times is stored once.
  */
@@ -276,6 +319,8 @@ export async function createImageSource(pdf, bytes) {
   }
   const cache = new Map();
   return {
+    /** The fonts' own names, where the PDF gives others (see fontFileNames). */
+    fontNames: doc ? fontFileNames(doc) : new Map(),
     /** `orientation` (see export-layout.js) turns the picture as the page shows it. */
     async resolve(page, id, orientation = null) {
       const store = id.startsWith('g_') ? page.commonObjs : page.objs;

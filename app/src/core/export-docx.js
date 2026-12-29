@@ -17,7 +17,7 @@ import {
   documentProperties,
   CORE_TYPES,
 } from './ooxml-zip.js';
-import { linkStretches, textOf } from './export-layout.js';
+import { linkStretches, spareWidth, textOf } from './export-layout.js';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -113,7 +113,12 @@ class DocxWriter {
         if (!link || !content) return content;
         if (!this.links.has(link)) {
           const id = `rId${this.nextRel++}`;
-          this.rels.push({ id, type: 'hyperlink', target: link, external: true });
+          this.rels.push({
+            id,
+            type: 'hyperlink',
+            target: link,
+            external: true,
+          });
           this.links.set(link, id);
         }
         return `<w:hyperlink r:id="${this.links.get(link)}" w:history="1">${content}</w:hyperlink>`;
@@ -145,12 +150,14 @@ class DocxWriter {
   }
 
   /** Paragraph properties; `extra` (section properties) goes last, as the schema requires. */
-  paragraphProps({ style, numbering, tabs, spacing, ind, jc, sectPr = '', keepNext }) {
+  paragraphProps({ style, numbering, ruleBelow, tabs, spacing, ind, jc, sectPr = '', keepNext }) {
     let out = '';
     if (style) out += `<w:pStyle w:val="${style}"/>`;
     if (keepNext) out += '<w:keepNext/>';
     if (numbering)
       out += `<w:numPr><w:ilvl w:val="${numbering.level}"/><w:numId w:val="${numbering.id}"/></w:numPr>`;
+    if (ruleBelow)
+      out += `<w:pBdr><w:bottom w:val="single" w:sz="${Math.max(2, Math.min(96, Math.round(ruleBelow.weight * 8)))}" w:space="${Math.min(31, Math.round(ruleBelow.space))}" w:color="${ruleBelow.color}"/></w:pBdr>`;
     if (tabs?.length)
       out += `<w:tabs>${tabs.map((t) => `<w:tab w:val="${t.kind}"${t.leader ? ` w:leader="${t.leader}"` : ''} w:pos="${twips(t.pos)}"/>`).join('')}</w:tabs>`;
     if (spacing) out += spacing;
@@ -160,7 +167,7 @@ class DocxWriter {
     return out ? `<w:pPr>${out}</w:pPr>` : '';
   }
 
-  paragraph(block, { prefix = '', sectPr = '', columnBreak = false } = {}) {
+  paragraph(block, { prefix = '', sectPr = '', columnBreak = false, right = 0 } = {}) {
     const style = block.heading ? `Heading${block.heading}` : null;
     let numbering = null;
     if (block.list?.instance) {
@@ -190,12 +197,13 @@ class DocxWriter {
     let ind = '';
     const left = block.indent || 0;
     const first = block.firstLine || 0;
-    if (left > 0.5 || Math.abs(first) > 0.5 || numbering)
-      ind = `<w:ind w:left="${twips(left)}"${first < -0.5 ? ` w:hanging="${twips(-first)}"` : first > 0.5 ? ` w:firstLine="${twips(first)}"` : numbering ? ' w:hanging="0"' : ''}/>`;
+    if (left > 0.5 || Math.abs(first) > 0.5 || numbering || right)
+      ind = `<w:ind w:left="${twips(left)}"${right ? ` w:right="${Math.round(right * 20)}"` : ''}${first < -0.5 ? ` w:hanging="${twips(-first)}"` : first > 0.5 ? ` w:firstLine="${twips(first)}"` : numbering ? ' w:hanging="0"' : ''}/>`;
     const jc = { center: 'center', right: 'right', justify: 'both' }[block.align] || null;
     const pPr = this.paragraphProps({
       style,
       numbering,
+      ruleBelow: block.ruleBelow,
       tabs: block.tabs,
       spacing,
       ind,
@@ -212,7 +220,11 @@ class DocxWriter {
       // Headers and footers carry their own relationships.
       let rel = partRels.find((r) => r.target === `media/${media.name}`);
       if (!rel) {
-        rel = { id: `rId${partRels.length + 1}`, type: 'image', target: `media/${media.name}` };
+        rel = {
+          id: `rId${partRels.length + 1}`,
+          type: 'image',
+          target: `media/${media.name}`,
+        };
         partRels.push(rel);
       }
       media.rid = rel.id;
@@ -268,11 +280,14 @@ class DocxWriter {
       widths.push(Math.max(1, twips(columns[k + 1] - columns[k])));
     const total = widths.reduce((a, b) => a + b, 0);
     const indent = block.column ? Math.max(0, columns[0] - block.column.x0) : 0;
-    const border = block.ruled ? 'single' : 'none';
+    // The lines the page draws: their colour and thickness, and only between rows if so there.
+    const drawn = block.borders || { color: 'auto', weight: 0.5 };
+    const line = (side, { color, weight }) =>
+      `<w:${side} w:val="single" w:sz="${Math.max(2, Math.round(weight * 8))}" w:space="0" w:color="${color === '000000' ? 'auto' : color}"/>`;
     const borders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
       .map((side) =>
-        block.ruled
-          ? `<w:${side} w:val="${border}" w:sz="4" w:space="0" w:color="auto"/>`
+        block.ruled && !(drawn.rows && /left|right|insideV/.test(side))
+          ? line(side, (side === 'top' && drawn.top) || drawn)
           : `<w:${side} w:val="none" w:sz="0" w:space="0" w:color="auto"/>`,
       )
       .join('');
@@ -290,14 +305,24 @@ class DocxWriter {
         if (cell.span > 1) tcPr += `<w:gridSpan w:val="${cell.span}"/>`;
         if (cell.merged) tcPr += '<w:vMerge/>';
         else if (cell.rowSpan > 1) tcPr += '<w:vMerge w:val="restart"/>';
+        if (row.open) tcPr += '<w:tcBorders><w:top w:val="nil"/></w:tcBorders>';
+        if (row.header && drawn.rows) tcPr += '<w:tcBorders><w:bottom w:val="nil"/></w:tcBorders>';
         if (cell.fill) tcPr += `<w:shd w:val="clear" w:color="auto" w:fill="${cell.fill}"/>`;
-        if (block.ruled) tcPr += '<w:vAlign w:val="center"/>';
         const jcOf = (align) => ({ center: 'center', right: 'right' })[align];
         const paragraphs = cell.paragraphs.length
           ? cell.paragraphs
               .map((p) => {
                 const jc = jcOf(p.align);
-                return `<w:p>${this.paragraphProps({ spacing: '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>', jc })}${this.runs(p.runs)}</w:p>`;
+                // Text keeps its place in the cell; the cell's own margins take 43 twips.
+                // One line keeps some room, for a font a little wider.
+                const room =
+                  p.lines === 1 ? width - 86 - twips((p.x1 - p.x0) * spareWidth(p) + 1) : Infinity;
+                const inset = (n) => Math.max(0, Math.min(twips(n || 0) - 43, room));
+                const left = inset(p.left),
+                  right = inset(p.right);
+                const ind = left || right ? `<w:ind w:left="${left}" w:right="${right}"/>` : '';
+                const before = Math.max(0, (p.before || 0) - (p.runs[0]?.size || 10) * 0.12);
+                return `<w:p>${this.paragraphProps({ spacing: `<w:spacing w:before="${twips(before)}" w:after="0" w:line="240" w:lineRule="auto"/>`, ind, jc })}${this.runs(p.runs)}</w:p>`;
               })
               .join('')
           : `<w:p>${this.paragraphProps({ spacing: '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>' })}</w:p>`;
@@ -383,7 +408,9 @@ class DocxWriter {
             ...run,
             link: null,
           }));
-          body += this.paragraph({
+          // Heads often reach past the text's margins, where Word would break their lines.
+          const reach = (block.column?.x1 ?? 0) + 6 - (page.width - page.margins.right);
+          const head = {
             ...block,
             runs,
             baselineGap: null,
@@ -396,7 +423,8 @@ class DocxWriter {
               ...t,
               pos: Math.max(0, t.pos + (block.column?.x0 ?? 0) - page.margins.left),
             })),
-          });
+          };
+          body += this.paragraph(head, { right: reach > 0 ? -reach : 0 });
         }
       }
       if (pictures)
@@ -417,7 +445,10 @@ class DocxWriter {
         type: `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml`,
       });
       if (partRels.length)
-        parts.push({ name: `word/_rels/${name}.rels`, data: relationships(partRels) });
+        parts.push({
+          name: `word/_rels/${name}.rels`,
+          data: relationships(partRels),
+        });
       return this.rel(kind, name);
     };
     for (const kind of ['header', 'footer']) {
@@ -514,8 +545,10 @@ class DocxWriter {
             body += this.imageParagraph(block, page, { sectPr, columnBreak });
             previousTable = false;
           } else if (block.type === 'table') {
-            if (anchors || previousTable || columnBreak) {
-              body += `<w:p>${this.paragraphProps({ spacing: '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>' })}${columnBreak ? '<w:r><w:br w:type="column"/></w:r>' : ''}${anchors}</w:p>`;
+            // Tables have no space above of their own: an empty line as high as it stands in.
+            const above = Math.min(200, block.gapAbove || 0);
+            if (anchors || previousTable || columnBreak || above > 2) {
+              body += `<w:p>${this.paragraphProps({ spacing: `<w:spacing w:before="0" w:after="0" w:line="${Math.max(20, twips(above))}" w:lineRule="exact"/>` })}${columnBreak ? '<w:r><w:br w:type="column"/></w:r>' : ''}${anchors}</w:p>`;
               anchors = '';
             }
             body += this.table(block);
@@ -699,7 +732,8 @@ function withPageFields(runs, pageNumber, pageCount) {
       out.push(run);
       continue;
     }
-    const pattern = /\d+/g;
+    // Whole numbers: the 2 of "version 0.6.2" is not a page.
+    const pattern = /(?<![\d.,])\d+(?![\d]|[.,]\d)/g;
     let last = 0,
       match;
     const pieces = [];
@@ -709,7 +743,7 @@ function withPageFields(runs, pageNumber, pageCount) {
       const field =
         value === pageNumber && pageNumber !== pageCount
           ? 'PAGE'
-          : value === pageCount && /of\s*$/i.test(before)
+          : value === pageCount && /\b(?:of|de)\s*$/i.test(before)
             ? 'NUMPAGES'
             : value === pageNumber
               ? 'PAGE'

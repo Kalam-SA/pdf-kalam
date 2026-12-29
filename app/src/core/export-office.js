@@ -107,21 +107,35 @@ export async function analyzeDocument(
     signal?.throwIfAborted();
     const page = await pdf.getPage(index + 1);
     signal?.throwIfAborted();
-    const scan = await readPage(pdf, page, { images, signal, layers: shown });
+    const scan = await readPage(pdf, page, {
+      images,
+      signal,
+      layers: shown,
+      fontNames: source.fontNames,
+    });
     scan.index = index;
     // Its pictures are in the scan now. PDF.js keeps a page's decoded pictures until told
     // otherwise, so exporting a long scan held every page's, gigabytes, until the tab ran out.
     page.cleanup();
+    // Plans too, whose measures and names mean nothing without the lines around them.
+    const plan = figures && isPlan(scan);
     // Pages drawn only with vector art keep their look as a picture, when one can be rendered.
     if (
       renderPage &&
-      !scan.spans.length &&
-      !scan.images.length &&
+      (plan || (!scan.spans.length && !scan.images.length)) &&
       (scan.vectors.length || scan.fills.length || scan.rules.length)
     ) {
       try {
         const png = await renderPage(index, 2, { rotation: scan.rotation });
         signal?.throwIfAborted();
+        if (png?.length && plan)
+          Object.assign(scan, {
+            spans: [],
+            rules: [],
+            fills: [],
+            vectors: [],
+            images: [],
+          });
         if (png?.length)
           scan.images.push({
             x: 0,
@@ -172,6 +186,12 @@ export async function analyzeDocument(
   while (drawing.length) (await drawing.shift())();
   signal?.throwIfAborted();
   return buildDocument(scans);
+}
+
+/** Whether a page is a drawing with some labels: many lines askew or curved, and little text. */
+function isPlan({ spans, rules, vectors }) {
+  const letters = spans.reduce((n, s) => n + s.text.trim().length, 0);
+  return vectors.length > 60 && letters < 3 * (vectors.length + rules.length);
 }
 
 /** Put the pictures of a page's drawn areas in place of what they show. */
@@ -240,7 +260,11 @@ export async function exportDocument(pdf, bytes, format, options = {}) {
   // Plain text and spreadsheets have no pictures; slides drawn over their page pictures
   // already show the drawings.
   const figures = format !== 'txt' && format !== 'xlsx' && !backgrounds;
-  const model = await analyzeDocument(pdf, bytes, { ...options, total, figures });
+  const model = await analyzeDocument(pdf, bytes, {
+    ...options,
+    total,
+    figures,
+  });
   const title = options.title ?? (await documentTitle(pdf));
   let done = pageCount;
   let output;
@@ -252,6 +276,7 @@ export async function exportDocument(pdf, bytes, format, options = {}) {
     output = await writeXlsx(model, {
       ...common,
       singleSheet: options.singleSheet,
+      sheetName: options.sheetName,
     });
   else if (format === 'pptx') {
     let rendered = null;
@@ -260,7 +285,10 @@ export async function exportDocument(pdf, bytes, format, options = {}) {
       for (const page of model.pages) {
         signal?.throwIfAborted();
         try {
-          const png = await renderPage(page.index, 2, { text: false, rotation: page.rotation });
+          const png = await renderPage(page.index, 2, {
+            text: false,
+            rotation: page.rotation,
+          });
           if (png?.length) rendered.set(page.index, png);
         } catch (error) {
           if (signal?.aborted) throw error;

@@ -6,7 +6,7 @@
  *   writeRtf(model) -> string   paragraphs, headings, tables, pictures and per-page sections
  */
 import { xml } from './ooxml-zip.js';
-import { linkStretches } from './export-layout.js';
+import { linkStretches, spareWidth } from './export-layout.js';
 
 const plain = (runs) => runs.map((r) => (r.tab ? '\t' : r.text)).join('');
 
@@ -146,6 +146,7 @@ function htmlParagraph(block, body) {
   if (!block.list && block.indent > 2) style.push(`margin-left:${Math.round(block.indent)}pt`);
   if (!block.list && Math.abs(block.firstLine) > 2)
     style.push(`text-indent:${Math.round(block.firstLine)}pt`);
+  if (block.ruleBelow) style.push(`border-bottom:1px solid #${block.ruleBelow.color}`);
   const attr = style.length ? ` style="${style.join(';')}"` : '';
   // Heading runs need not repeat the heading's own bold weight.
   const runs = block.heading
@@ -162,7 +163,13 @@ function htmlParagraph(block, body) {
 }
 
 function htmlTable(block, body) {
-  let out = '<table>';
+  // The lines of the page: around each cell, only between rows, or none.
+  const { rows: across, color = 'ddd' } = block.borders || {};
+  let out = !block.ruled
+    ? '<table class="plain">'
+    : across
+      ? `<table class="rows" style="border-color:#${color}">`
+      : '<table>';
   for (const row of block.rows) {
     out += '<tr>';
     for (const cell of row.cells) {
@@ -174,6 +181,9 @@ function htmlTable(block, body) {
       const style = [];
       if (cell.align && cell.align !== 'left') style.push(`text-align:${cell.align}`);
       if (cell.fill) style.push(`background:#${cell.fill}`);
+      if (block.ruled && block.borders && !(across && row.header))
+        style.push(`border-color:#${color}`);
+      if (across && row.header) style.push('border-bottom:0');
       if (style.length) attrs.push(`style="${style.join(';')}"`);
       out += `<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${cell.paragraphs.map((p) => htmlRuns(p.runs, body)).join('<br>')}</${tag}>`;
     }
@@ -257,6 +267,7 @@ export function writeHtml(model, { title = '', lang = 'en' } = {}) {
     `body{font-family:'${body.font}',sans-serif;font-size:${body.size}pt;line-height:1.35;max-width:52em;margin:2em auto;padding:0 1em;color:#000}` +
     `section.page{margin-bottom:2em}section.page+section.page{border-top:1px solid #ccc;padding-top:1em}` +
     `header,footer{color:#666;font-size:0.85em}table{border-collapse:collapse;margin:0.6em 0}td,th{padding:2px 6px;vertical-align:top;border:1px solid #ddd}` +
+    `table.plain td,table.plain th{border:0}table.rows td,table.rows th{border-width:0 0 1px}` +
     `th{text-align:left}figure{margin:0.6em 0}img{max-width:100%;height:auto}.tab{display:inline-block;min-width:2em}p{margin:0.35em 0}`;
   return `<!DOCTYPE html>\n<html lang="${xml(lang || 'en')}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${xml(title || 'Document')}</title>\n<style>${css}</style>\n</head>\n<body>\n${html}</body>\n</html>\n`;
 }
@@ -360,12 +371,25 @@ export function writeRtf(model) {
       if (block.type === 'paragraph') {
         body += paragraph(block);
       } else if (block.type === 'table') {
+        // An empty line as high as the space above the table, and one too low to see after it.
+        if (block.gapAbove > 2)
+          body += `\\pard\\plain\\fs2\\sl-${tw(Math.min(200, block.gapAbove))}\\slmult0\\par\n`;
         for (const row of block.rows) {
-          let def = `\\trowd\\trgaph43\\trleft${tw(Math.max(0, block.columns[0] - (block.column?.x0 ?? block.columns[0])))}`;
+          let def = `\\trowd\\trrh${tw(Math.max(4, row.h))}\\trgaph43\\trleft${tw(Math.max(0, block.columns[0] - (block.column?.x0 ?? block.columns[0])))}`;
           for (const cell of row.cells) {
-            if (block.ruled)
-              def +=
-                '\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10';
+            if (block.ruled) {
+              const { rows, top, ...drawn } = block.borders || {
+                color: '000000',
+                weight: 0.5,
+              };
+              const lineOf = ({ color, weight }) =>
+                `\\brdrs\\brdrw${Math.max(5, tw(weight))}\\brdrcf${colorIndex(color)}`;
+              const line = lineOf(drawn);
+              if (!row.open) def += `\\clbrdrt${row === block.rows[0] && top ? lineOf(top) : line}`;
+              if (!rows) def += `\\clbrdrl${line}`;
+              if (!rows || !row.header) def += `\\clbrdrb${line}`;
+              if (!rows) def += `\\clbrdrr${line}`;
+            }
             if (cell.rowSpan > 1) def += '\\clvmgf';
             if (cell.merged) def += '\\clvmrg';
             if (cell.fill) def += `\\clcbpat${colorIndex(cell.fill)}`;
@@ -373,12 +397,22 @@ export function writeRtf(model) {
           }
           body += def + '\n';
           for (const cell of row.cells) {
-            const align = { center: '\\qc', right: '\\qr' }[cell.align] || '\\ql';
-            body += `\\pard\\plain\\intbl${align} ${cell.paragraphs.map((p) => runs(p.runs)).join('\\line ')}\\cell\n`;
+            const start = (p) => {
+              const align = { center: '\\qc', right: '\\qr' }[p?.align ?? cell.align] || '\\ql';
+              const room =
+                p?.lines === 1
+                  ? tw(block.columns[cell.col + cell.span] - block.columns[cell.col]) -
+                    86 -
+                    tw((p.x1 - p.x0) * spareWidth(p) + 1)
+                  : Infinity;
+              const inset = (n) => Math.max(0, Math.min(tw(n || 0) - 43, room));
+              return `\\pard\\plain\\intbl${align}\\li${inset(p?.left)}\\ri${inset(p?.right)}\\sb${tw(Math.max(0, (p?.before || 0) - 1))} `;
+            };
+            body += `${cell.paragraphs.map((p) => start(p) + runs(p.runs)).join('\\par\n') || start()}\\cell\n`;
           }
           body += '\\row\n';
         }
-        body += '\\pard\\plain\\par\n';
+        body += '\\pard\\plain\\fs2\\sl-20\\slmult0\\par\n';
       } else if (block.type === 'image') {
         const p = block.picture;
         const blip = p.mime === 'image/png' ? '\\pngblip' : '\\jpegblip';
