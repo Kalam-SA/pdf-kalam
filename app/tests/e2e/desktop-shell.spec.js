@@ -1488,7 +1488,9 @@ test('Scan & OCR makes a scanned page searchable', async ({ page }) => {
   // Recognition takes a few seconds a page, longer on a busy machine.
   const progress = page.getByRole('dialog', { name: 'Recognizing text' });
   await expect(progress).toBeVisible();
-  await expect(progress).toBeHidden({ timeout: 120000 });
+  const finished = page.getByRole('dialog', { name: 'Text recognized' });
+  await expect(finished).toBeVisible({ timeout: 120000 });
+  await finished.getByRole('button', { name: 'Done' }).click();
   await settled(page);
   await page.getByRole('button', { name: 'Find text or tools', exact: true }).click();
   await page.getByRole('combobox', { name: 'Find in PDF' }).fill('thirty');
@@ -1550,7 +1552,9 @@ test('Scan & OCR reads the scan, not the comments on it', async ({ page }) => {
     .click();
   const progress = page.getByRole('dialog', { name: 'Recognizing text' });
   await expect(progress).toBeVisible();
-  await expect(progress).toBeHidden({ timeout: 120000 });
+  const finished = page.getByRole('dialog', { name: 'Text recognized' });
+  await expect(finished).toBeVisible({ timeout: 120000 });
+  await finished.getByRole('button', { name: 'Done' }).click();
   await settled(page);
   const bytes = await downloaded(page);
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');

@@ -2,6 +2,15 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## Próxima versión
+
+- El reconocimiento de texto (OCR) usa un motor nuevo, PP-OCRv6, que lee mucho mejor las tablas, los
+  importes, los códigos y las páginas torcidas o fotografiadas. Funciona en el equipo, sin enviar nada
+  fuera, y va dentro del programa.
+- Ya no inventa palabras en las fotos.
+- Al terminar, una ventana dice cuántas palabras ha leído y qué se puede hacer con ellas, con botones
+  para copiar todo el texto y para buscar en el PDF.
+
 ## 0.8.3 (29 de diciembre de 2026)
 
 - Al escribir o modificar un texto hay un botón de enlace, junto a negrita y cursiva. El enlace va

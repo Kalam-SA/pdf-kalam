@@ -274,6 +274,9 @@ async function serve(request) {
     const headers = new Headers(response.headers);
     headers.set('Content-Security-Policy', POLICY);
     headers.set('X-Content-Type-Options', 'nosniff');
+    // A page isolated from others may use several threads, which text recognition does.
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
     if (/\.wasm$/.test(file)) headers.set('Content-Type', 'application/wasm');
     if (/\.m?js$/.test(file)) headers.set('Content-Type', 'text/javascript');
     return new Response(response.body, { status: response.status, headers });

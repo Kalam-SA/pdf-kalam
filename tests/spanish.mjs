@@ -245,7 +245,10 @@ await page.getByRole('button', { name: /^Escaneados y OCR/ }).first().click();
 await page.getByText('En este archivo…').first().click();
 await scan(page);
 await page.locator('dialog[open] button.primary').first().click();
-await page.getByText(/^Reconocido: \d+ palabras/).first().waitFor({ timeout: 60000 });
+await page.getByText(/^Leídas \d+ palabras en 1 página/).first().waitFor({ timeout: 60000 });
+await scan(page);
+if (shots) await page.screenshot({ path: `${shots}/ocr-terminado.png` });
+await page.locator('dialog[open] button.primary').first().click();
 await page.waitForTimeout(500);
 const read = await page.evaluate(() => [...document.querySelectorAll('.textLayer, [class*=text-layer]')].map((n) => n.textContent).join(' '));
 const recognized = path.join(work, 'reconocido.pdf');
@@ -253,7 +256,7 @@ await saveTo(app, recognized);
 await page.keyboard.press('Control+S');
 await page.waitForFunction(() => document.title.startsWith('reconocido'));
 console.log('     OCR:', read.replace(/\s+/g, ' ').trim().slice(0, 200));
-for (const word of ['Medición', 'instalación', 'eléctrica', 'Año', 'señalización', 'albañilería', 'según'])
+for (const word of ['Medición', 'instalación', 'eléctrica', 'Año', 'señalización', 'albañilería', 'según', '1.234,56'])
   assert.ok(read.includes(word), `OCR reads ${word}`);
 step('OCR reads accents and ñ');
 console.log('     in English:', [...leftovers]);

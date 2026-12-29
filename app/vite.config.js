@@ -1,27 +1,20 @@
-import { defineConfig } from 'vite';
+import { defaultClientConditions, defineConfig } from 'vite';
 import { cpSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { translateInterface } from './scripts/i18n.mjs';
 import spanish from './src/i18n/es.json' with { type: 'json' };
 let workerDevelopmentUrl;
-// On-device OCR (src/ocr-engine.js) loads tesseract.js's worker, its WebAssembly core and the
-// Spanish and English models from ocr/ beside the app, never from a CDN. Only the LSTM cores are needed (the
-// engine runs LSTM-only); the worker picks one by the browser's SIMD support. The model is
-// tessdata_best_int (integer-quantized "best"), a good balance of size and accuracy.
+// On-device OCR (src/ocr-worker.js) loads ONNX Runtime's WebAssembly build and the PP-OCRv6 models
+// from ocr/ beside the app, never from a CDN. scripts/ocr-models.mjs brings the models here.
 const ocrAssets = {
-  'worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
-  'core/tesseract-core-relaxedsimd-lstm.wasm.js':
-    'node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
-  'core/tesseract-core-simd-lstm.wasm.js':
-    'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
-  'core/tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
-  'lang/eng.traineddata.gz':
-    'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
-  'lang/spa.traineddata.gz':
-    'node_modules/@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz',
-  'LICENSE-tesseract.js.md': 'node_modules/tesseract.js/LICENSE.md',
-  'LICENSE-tesseract.js-core.txt': 'node_modules/tesseract.js-core/LICENSE',
+  'ort-wasm-simd-threaded.mjs': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs',
+  'ort-wasm-simd-threaded.wasm': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm',
+  'detection.onnx': 'vendor/ocr-models/detection.onnx',
+  'recognition.onnx': 'vendor/ocr-models/recognition.onnx',
+  'characters.txt': 'vendor/ocr-models/characters.txt',
+  'LICENSE-models.txt': 'vendor/ocr-models/LICENSE.txt',
+  'LICENSE-onnxruntime.txt': 'docs/onnxruntime-LICENSE',
 };
 export default defineConfig({
   base: './',
@@ -88,18 +81,22 @@ export default defineConfig({
           const { createReadStream } = await import('node:fs');
           const from = ocrAssets[decodeURIComponent((req.url || '').split('?')[0]).slice(1)];
           if (!from) return next();
-          // The model stays gzip-compressed on the wire; tesseract.js inflates it itself.
-          const type = from.endsWith('.gz')
-            ? 'application/octet-stream'
-            : from.endsWith('.js')
-              ? 'text/javascript'
-              : 'text/plain';
-          res.setHeader('Content-Type', type);
+          const types = {
+            onnx: 'application/octet-stream',
+            wasm: 'application/wasm',
+            mjs: 'text/javascript',
+          };
+          res.setHeader('Content-Type', types[from.split('.').pop()] ?? 'text/plain');
           createReadStream(from).on('error', next).pipe(res);
         });
       },
     },
   ],
+  // The runtime's own .mjs and .wasm are the ones in ocr/: this condition leaves them out of the bundle.
+  worker: { format: 'es' },
+  resolve: {
+    conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
+  },
   // Tests that render through PDF.js need longer than the default five seconds on a busy machine.
   test: { include: ['tests/**/*.test.js'], testTimeout: 20000 },
 });

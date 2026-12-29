@@ -14123,16 +14123,17 @@ export function createEditor({
         );
         return;
       }
+      const empty = pages.length - skipped - results.length;
       const words = results.reduce((sum, entry) => sum + entry.result.words.length, 0);
       busy = false;
-      await mutate(
-        async (doc) => {
-          // Recognized again on purpose, a page keeps one text layer: the new one.
-          for (const { index, result } of results)
-            await addOcrTextLayer(doc, index, result, { replaceInvisible: !skipText });
-        },
-        `Recognized ${words.toLocaleString()} ${words === 1 ? 'word' : 'words'} on ${results.length} ${results.length === 1 ? 'page' : 'pages'}. The text can now be searched and selected.`,
-      );
+      let written = false;
+      await mutate(async (doc) => {
+        // Recognized again on purpose, a page keeps one text layer: the new one.
+        for (const { index, result } of results)
+          await addOcrTextLayer(doc, index, result, { replaceInvisible: !skipText });
+        written = true;
+      }, null);
+      if (written && !destroyed) recognizedDialog(results, words, empty);
     } catch (error) {
       if (!['AbortError', 'RenderingCancelledException'].includes(error?.name)) throw error;
     } finally {
@@ -14141,6 +14142,50 @@ export function createEditor({
       busy = false;
       updateStatus();
     }
+  }
+  /** The page looks the same once its text is recognized: say that it is done, and what for. */
+  function recognizedDialog(results, words, empty) {
+    const text = results.map(({ result }) => result.text).join('\n\n');
+    const d = modal(
+      'Text recognized',
+      el(
+        'div',
+        { class: 'stack' },
+        el(
+          'p',
+          { role: 'status' },
+          `Read ${words.toLocaleString()} ${words === 1 ? 'word' : 'words'} on ${results.length} ${results.length === 1 ? 'page' : 'pages'}.`,
+        ),
+        empty > 0 &&
+          el('p', {}, `No text was found on ${empty} ${empty === 1 ? 'page' : 'pages'}.`),
+        el(
+          'p',
+          {},
+          'The pages look the same, but now you can find words in them, and select and copy their text with the mouse.',
+        ),
+        el(
+          'p',
+          { class: 'muted' },
+          'The page is still a picture, so its text cannot be edited. Check important figures against the page. Save the PDF to keep the recognized text.',
+        ),
+      ),
+      [
+        button(
+          'Copy all the text',
+          'Copy',
+          safe(async () => {
+            requireAccess('copy');
+            await navigator.clipboard.writeText(text);
+            toast('Text copied.');
+          }),
+        ),
+        button('Find in the PDF', 'Search', () => {
+          d.close();
+          openSearch();
+        }),
+        button('Done', null, () => d.close(), 'btn primary'),
+      ],
+    );
   }
   /** Remove text layers this app added by recognition. */
   async function removeRecognizedText() {
