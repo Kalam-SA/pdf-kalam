@@ -189,6 +189,14 @@ function savedParagraphs(lines) {
   return output;
 }
 
+/**
+ * Whether two runs are in the same font. A program may keep one font in several pieces: Word
+ * writes the lines that have a “€” or an “ª” with another copy of the font than the rest.
+ */
+const face = (run) =>
+  `${(run.fontName || run.fontKey).replace(/^[A-Z]{6}\+/, '')} ${run.fontWeight} ${run.fontStyle}`;
+const sameFont = (a, b) => a.fontKey === b.fontKey || face(a) === face(b);
+
 /** Combine compatible, consecutive lines while retaining every original source occurrence. */
 export function groupTextParagraphs(lines) {
   const blocks = [];
@@ -204,7 +212,9 @@ export function groupTextParagraphs(lines) {
       parts(line).every((r) => r.groupable) &&
       parts(previous).at(-1).barrier === parts(line)[0].barrier &&
       pathKey(parts(previous)[0]) === pathKey(parts(line)[0]) &&
-      !LIST_ITEM.test(line.text) &&
+      // “2026) y…” may start a line of a tagged paragraph, whose items are each their own.
+      ((parts(line)[0].block && parts(previous).at(-1).block === parts(line)[0].block) ||
+        !LIST_ITEM.test(line.text)) &&
       // A tagged PDF says which paragraph each line is in: lines of two paragraphs stay apart.
       !(
         parts(previous).at(-1).block &&
@@ -225,7 +235,7 @@ export function groupTextParagraphs(lines) {
         dy = b[5] - a[5];
       const x = (a[3] * dx - a[2] * dy) / det,
         y = (a[0] * dy - a[1] * dx) / det;
-      const shared = parts(previous).some((p) => parts(line).some((n) => p.fontKey === n.fontKey));
+      const shared = parts(previous).some((p) => parts(line).some((n) => sameFont(p, n)));
       // A paragraph's first line may start further in than the lines that follow it.
       const first = !block.paragraph && x <= -0.3 && x >= -6 ? -x * h : 0;
       const lead = block.paragraph ? (block.paragraph.indent / block.state.size) * h : first;
@@ -282,10 +292,15 @@ export function groupTextParagraphs(lines) {
     const offset = paragraph.parts.length;
     const last = paragraph.segments.at(-1);
     // A word cut where the line broke is whole again in the text to edit: once the lines are
-    // rewritten, its hyphen would be left inside it. A hyphen before a capital is the word's own.
+    // rewritten, its hyphen would be left inside it. A hyphen before a capital is the word's own,
+    // and so is one between figures (2025-2026).
     last.text = last.text.trimEnd();
-    if (!/\p{L}[-\u00ad\u2010]$/u.test(paragraph.text.trimEnd())) last.text += ' ';
-    else if (/\p{Ll}[-\u00ad\u2010]$/u.test(paragraph.text.trimEnd()) && /^\s*\p{Ll}/u.test(line.text))
+    const figures = /\d-$/.test(paragraph.text.trimEnd()) && /^\s*\d/.test(line.text);
+    if (!figures && !/\p{L}[-\u00ad\u2010]$/u.test(paragraph.text.trimEnd())) last.text += ' ';
+    else if (
+      /\p{Ll}[-\u00ad\u2010]$/u.test(paragraph.text.trimEnd()) &&
+      /^\s*\p{Ll}/u.test(line.text)
+    )
       last.text = last.text.slice(0, -1);
     // A paragraph boundary is ordinary editable whitespace, not an explicit hard line break.
     delete last.gap;
@@ -322,5 +337,26 @@ export function groupTextParagraphs(lines) {
       data.width = block.advance = (right / height(block)) * block.state.size;
     }
   }
+  blocks.forEach(dropLastSpace);
   return blocks;
+}
+
+/**
+ * Leaves out of the text to edit the space that Word ends a paragraph with, when it is in another
+ * font, size or colour: what is typed after the last word would take that look, not the word's.
+ */
+function dropLastSpace(block) {
+  const { segments } = block;
+  if (!segments || segments.length < 2 || !/^[^\S\n]+$/.test(segments.at(-1).text)) return;
+  const [last, space] = segments.slice(-2).map((segment) => block.parts[segment.part]);
+  if (
+    segments.at(-1).gap ||
+    !/\S/.test(segments.at(-2).text) ||
+    (face(last) === face(space) &&
+      last.fillColor === space.fillColor &&
+      Math.abs(height(last) - height(space)) < height(last) * 0.01)
+  )
+    return;
+  block.segments = segments.slice(0, -1);
+  block.text = block.segments.map((segment) => segment.text).join('');
 }
