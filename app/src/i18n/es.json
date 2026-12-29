@@ -1075,7 +1075,6 @@
  "1 possible field was found in blanks, lines, and boxes. Choose whether to create it.": "Se ha encontrado 1 posible campo en huecos, líneas y recuadros. Elige si quieres crearlo.",
  "{0} possible fields were found in blanks, lines, and boxes. Choose the ones to create.": "Se han encontrado {0} posibles campos en huecos, líneas y recuadros. Elige cuáles crear.",
  "Create fields": "Crear campos",
- "Removed {0} {1}{2}.": "Quitado: {0} ({1}).",
  "watermark": "marca de agua",
  "header or footer": "encabezado o pie de página",
  "This PDF has no {0} to remove.": "Este PDF no tiene {0} que quitar.",

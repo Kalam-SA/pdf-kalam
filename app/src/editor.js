@@ -8594,14 +8594,14 @@ export function createEditor({
                 permission: 'edit',
                 hint: 'Including page and Bates numbers',
                 disabled: noDocument(),
-                onSelect: () => safe(() => removeMarks(['Header', 'Footer']))(),
+                onSelect: () => pageDialog(() => removeMarksDialog(['Header', 'Footer']))(),
               },
               {
                 label: 'Remove watermarks',
                 icon: 'remove-watermark',
                 permission: 'edit',
                 disabled: noDocument(),
-                onSelect: () => safe(() => removeMarks(['Watermark']))(),
+                onSelect: () => pageDialog(() => removeMarksDialog(['Watermark']))(),
               },
             ],
           },
@@ -13059,21 +13059,82 @@ export function createEditor({
       ],
     );
   }
-  /** Take out headers, footers, page numbers, or watermarks on every page. */
-  async function removeMarks(kinds) {
-    const { removePageMarks } = await import('./core/page-mark-removal.js');
-    let removed = null;
-    await mutate((doc) => {
-      removed = removePageMarks(doc, doc.getPageIndices(), kinds);
-      return removed ? undefined : false;
-    }, null);
-    // The PDF was not looked at when the edit was declined (a signed PDF asks first).
-    if (removed === null || destroyed) return;
+  /** Lists the headers and footers, or the watermarks, and takes out the ones chosen. */
+  async function removeMarksDialog(kinds) {
+    requireAccess('edit');
+    const { listPageMarks, removePageMarks } = await import('./core/page-mark-removal.js');
     const watermarks = kinds.includes('Watermark');
-    toast(
-      removed
-        ? `Removed ${removed} ${watermarks ? 'watermark' : 'header or footer'}${removed === 1 ? '' : watermarks ? 's' : ' entries'}.`
-        : `This PDF has no ${watermarks ? 'watermarks' : 'headers or footers'} to remove.`,
+    const { revision } = session;
+    const doc = await loadPdfDocument(session.bytes, { updateMetadata: false });
+    const groups = await listPageMarks(
+      doc,
+      kinds,
+      async (page) =>
+        (await (await pdf.getPage(page + 1)).getTextContent({ includeMarkedContent: true })).items,
+    );
+    if (destroyed || session.revision !== revision) return;
+    if (!groups.length)
+      return void toast(
+        `This PDF has no ${watermarks ? 'watermarks' : 'headers or footers'} to remove.`,
+      );
+    const boxes = groups.map(({ kind, text, marks }) => {
+      const pages = [...new Set(marks.map(({ page }) => page))];
+      const box = el('input', { type: 'checkbox', checked: groups.length === 1 });
+      return {
+        box,
+        row: el(
+          'li',
+          {},
+          el(
+            'label',
+            { class: 'result-row' },
+            box,
+            el(
+              'span',
+              {},
+              t(
+                text ? '{0}: “{1}” ({2})' : '{0} ({2})',
+                t(kind),
+                text.length > 60 ? `${text.slice(0, 60)}…` : text,
+                pages.length === 1
+                  ? t('page {0}', pages[0] + 1)
+                  : t('pages {0}', formatPageRange(pages)),
+              ),
+            ),
+          ),
+        ),
+      };
+    });
+    const remove = safe(async () => {
+      const chosen = new Set(
+        groups
+          .filter((_, i) => boxes[i].box.checked)
+          .flatMap(({ marks }) => marks.map(({ page, place }) => `${page}:${place}`)),
+      );
+      if (!chosen.size) throw new Error('Choose at least one to remove.');
+      await mutateDialog(
+        d,
+        (pages) => {
+          removePageMarks(pages, pages.getPageIndices(), kinds, (page, place) =>
+            chosen.has(`${page}:${place}`),
+          );
+        },
+        'Removed. You can undo it while the PDF is open.',
+        'edit',
+      );
+    });
+    const d = modal(
+      watermarks ? 'Remove watermarks' : 'Remove headers and footers',
+      el(
+        'div',
+        { class: 'stack' },
+        el('p', { class: 'muted' }, 'Choose what to remove. The rest stays as it is.'),
+        el('ul', { class: 'redact-results' }, ...boxes.map(({ row }) => row)),
+      ),
+      [
+        button('Cancel', null, () => d.close()),
+        button('Remove', 'Trash2', remove, 'btn primary'),
+      ],
     );
   }
   /* ---------- Accessibility ---------- */
@@ -14571,12 +14632,23 @@ export function createEditor({
         if (destroyed || !d.open) return;
         const bytes = await exportBytes(extracted);
         if (destroyed || !d.open) return;
-        // A long list of scattered pages would not fit a file name; their count does. One
-        // page is named as Extract page in the page's menu names it.
-        const { file, message } = extractedPages(indices);
-        await download(bytes, file);
-        d.close();
-        toast(message);
+        const file = extractedName(indices);
+        if (remove) {
+          // The new PDF opens only once the pages are out: a signed PDF asks first.
+          const taken = await mutateDialog(
+            d,
+            (doc) => {
+              deleteDocumentPages(doc, list);
+              if (list.includes(pageIndex)) pageOnViewRemoved = true;
+              for (const index of list) if (index < pageIndex) pageIndex--;
+              pageIndex = Math.min(pageIndex, doc.getPageCount() - 1);
+            },
+            'Pages taken out. You can undo it while the PDF is open.',
+            'assemble',
+          );
+          if (!taken) return;
+        } else d.close();
+        await onOpenBytes(bytes, file);
       } catch (error) {
         if (!destroyed && d.open) throw error;
       } finally {
