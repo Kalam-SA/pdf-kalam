@@ -12939,7 +12939,9 @@ export function createEditor({
         el(
           'p',
           { class: 'muted' },
-          `${found.length} possible ${found.length === 1 ? 'field was' : 'fields were'} found in blanks, lines, and boxes. Choose the ones to create.`,
+          found.length === 1
+            ? '1 possible field was found in blanks, lines, and boxes. Choose whether to create it.'
+            : `${found.length} possible fields were found in blanks, lines, and boxes. Choose the ones to create.`,
         ),
         list,
       ),
