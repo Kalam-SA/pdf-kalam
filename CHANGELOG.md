@@ -2,6 +2,11 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.7.4 (29 de diciembre de 2026)
+
+- La pestaña activa toma el color del tema, claro u oscuro, como el resto del programa. La barra de
+  arriba sigue siempre gris.
+
 ## 0.7.3 (29 de diciembre de 2026)
 
 - El selector de fuente está también en la barra superior, junto al tamaño, al editar o añadir texto.
