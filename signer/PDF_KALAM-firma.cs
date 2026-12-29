@@ -213,7 +213,9 @@ static class Program
         const uint NoIssuerDownloads = 0x00002000; // CERT_CHAIN_DISABLE_AIA
 
         [StructLayout(LayoutKind.Sequential)]
-        struct Usage { public uint Type; public uint Count; public IntPtr Identifiers; }
+        struct Identifiers { public uint Count; public IntPtr List; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Usage { public uint Type; public Identifiers Of; } // Nested, so it is aligned as in C.
         [StructLayout(LayoutKind.Sequential)]
         struct Parameters
         {
