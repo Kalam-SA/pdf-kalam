@@ -1989,6 +1989,7 @@ export function createEditor({
       underlineButton.hidden =
       strikethroughButton.hidden =
         !textOptions;
+    textLinkButton.hidden = !edit;
     // Text boxes and callouts take a size too; drawings and shapes, comments too, a width.
     sizeInput.hidden = !textOptions && !['textbox', 'callout'].includes(tool);
     widthInput.hidden = !['shape', 'ink', 'cshape', 'pencil'].includes(tool);
@@ -2088,6 +2089,14 @@ export function createEditor({
       hidden: true,
     },
   );
+  // PDF Kalam: a link over the words selected in the text being typed or edited, or over all of it.
+  const textLinkButton = iconButton('Link…', 'Link', safe(linkText), {
+    class: 'icon-btn style-toggle',
+    'data-permission': 'annotate',
+    hidden: true,
+  });
+  // The words stay selected while the button is pressed.
+  textLinkButton.addEventListener('pointerdown', (e) => e.preventDefault());
   const SHAPE_HINTS = {
     rectangle: 'Drag to draw a rectangle. Hold Shift for a square.',
     ellipse: 'Drag to draw an ellipse. Hold Shift for a circle.',
@@ -2296,6 +2305,7 @@ export function createEditor({
     italicButton,
     underlineButton,
     strikethroughButton,
+    textLinkButton,
     shapeSelect,
     commentShape,
     measureMode,
@@ -5455,6 +5465,88 @@ export function createEditor({
     await mutate((doc) => addLink(doc, page, { rect, ...choice }), 'Link added.', 'annotate');
     if (!destroyed && tool === 'link') await setTool('select');
   }
+  /** Where the words selected in the text being edited are, or all of them: a box per line. */
+  function textLinkParts({ input }) {
+    const range = document.createRange();
+    let copy = null;
+    if (input.tagName === 'TEXTAREA') {
+      // A text field does not say where its words are; a copy laid out like it does.
+      const { selectionStart: from, selectionEnd: to, value } = input;
+      copy = el('div', { 'aria-hidden': 'true' }, value);
+      const style = getComputedStyle(input);
+      for (const key of style) copy.style.setProperty(key, style.getPropertyValue(key));
+      Object.assign(copy.style, {
+        position: 'absolute',
+        visibility: 'hidden',
+        overflowWrap: 'break-word',
+        whiteSpace: input.getAttribute('wrap') === 'off' ? 'pre' : 'pre-wrap',
+      });
+      input.after(copy);
+      range.setStart(copy.firstChild ?? copy, from === to ? 0 : from);
+      range.setEnd(copy.firstChild ?? copy, from === to ? value.length : to);
+    } else {
+      const selection = getSelection();
+      const own = selection.rangeCount && !selection.isCollapsed && selection.getRangeAt(0);
+      if (own && input.contains(own.commonAncestorContainer)) {
+        range.setStart(own.startContainer, own.startOffset);
+        range.setEnd(own.endContainer, own.endOffset);
+      } else range.selectNodeContents(input);
+    }
+    const sheet = paper.getBoundingClientRect();
+    const lines = [];
+    for (const box of range.getClientRects()) {
+      if (box.width < 0.5 || box.height < 0.5) continue;
+      const line = lines.find(
+        (one) => Math.min(one.bottom, box.bottom) - Math.max(one.top, box.top) > 0.5 * box.height,
+      );
+      if (line) {
+        line.left = Math.min(line.left, box.left);
+        line.right = Math.max(line.right, box.right);
+        line.top = Math.min(line.top, box.top);
+        line.bottom = Math.max(line.bottom, box.bottom);
+      } else lines.push({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+    }
+    copy?.remove();
+    return lines.map(({ left, right, top, bottom }) =>
+      normalizeRect(
+        pdfPoint({ x: left - sheet.left, y: top - sheet.top }),
+        pdfPoint({ x: right - sheet.left, y: bottom - sheet.top }),
+      ),
+    );
+  }
+  async function linkText() {
+    const edit = textEdit;
+    if (!edit || busy) return;
+    requireAccess('annotate');
+    const parts = edit.input.value.trim() ? textLinkParts(edit) : [];
+    if (!parts.length) throw new Error('Type the text first, and then add its link.');
+    const middle = ([x1, y1, x2, y2]) => [(x1 + x2) / 2, (y1 + y2) / 2];
+    // Words with a link already: that one is changed or removed.
+    const existing = links.find((link) => {
+      if (!link.rect || link.readOnly || link.locked) return false;
+      const [x, y] = middle(link.rect);
+      return parts.some(
+        (part) => {
+          const [px, py] = [part.x + part.width / 2, part.y + part.height / 2];
+          const [x1, y1, x2, y2] = link.rect;
+          return (
+            (x > part.x && x < part.x + part.width && y > part.y && y < part.y + part.height) ||
+            (px > x1 && px < x2 && py > y1 && py < y2)
+          );
+        },
+      );
+    });
+    if (existing) {
+      const at = links.indexOf(existing);
+      await finishTextEdit();
+      const link = links.find(({ id }) => id === existing.id) ?? links[at];
+      return link && editLink(link);
+    }
+    const choice = await linkDialog();
+    if (!choice || destroyed || textEdit !== edit) return;
+    edit.link = { parts, ...choice };
+    await finishTextEdit();
+  }
   let editingLink = null;
   async function editLink(link) {
     const sourcePage = pageIndex;
@@ -6428,6 +6520,12 @@ export function createEditor({
             });
             offset = offset.map((n, i) => n + shift[i]);
           }
+          // A link goes in with the text, as one step to undo.
+          const linked = (saved) => {
+            if (!edit.link) return saved;
+            addLink(doc, edit.page, edit.link);
+            return undefined;
+          };
           return edit.run
             ? replaceTextGroup(doc, edit.page, edit.run, value, {
                 segments,
@@ -6449,7 +6547,7 @@ export function createEditor({
                 fontFamily,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
-              })
+              }).then(linked)
             : addText(doc, edit.page, {
                 text: value,
                 ...edit.point,
@@ -6460,14 +6558,15 @@ export function createEditor({
                 family: edit.family,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
-              });
+              }).then(linked);
         },
-        null,
-        'edit',
+        edit.link ? 'Link added.' : null,
+        edit.link ? ['edit', 'annotate'] : 'edit',
         { retainScale: properties.switching },
       );
     } catch (error) {
       textEdit = edit;
+      edit.link = null;
       edit.input.inert = edit.panel.inert = edit.handles.inert = false;
       syncStyleButtons();
       if (!edit.background) startTextPreview(edit);
