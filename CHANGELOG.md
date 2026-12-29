@@ -4,6 +4,15 @@ Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits sepa
 
 ## Próxima versión
 
+- Al escribir o modificar un texto hay un botón de enlace, junto a negrita y cursiva. El enlace va
+  sobre las palabras seleccionadas, o sobre todo el texto si no hay ninguna. Si ya tienen uno, el
+  mismo botón lo cambia o lo quita.
+- Al quitar encabezados, pies o marcas de agua sale la lista de los que hay, y se elige cuáles.
+- Las páginas extraídas se abren en una pestaña nueva, sin guardar, y se elige si se quedan también
+  en el original o se quitan de él.
+- El panel de marcadores está siempre en la columna de iconos, también sin marcadores. Desde él se
+  añaden, se renombran (F2) y se quitan.
+- El tema claro, oscuro o del sistema cambia a la vez en todas las pestañas.
 - Los campos de fecha nuevos de un formulario piden día/mes/año cuando el programa está en español.
 - «Detectar campos» reconoce las casillas seguidas de un código (una letra o número en cada una)
   como un solo campo, en lugar de una casilla de verificación por cada una.
