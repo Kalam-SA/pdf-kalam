@@ -13,6 +13,8 @@
 //                                              it asks nothing of the addresses the certificates name
 //   PDF_KALAM-firma revocation <time>          the same input: if this computer trusts the certificate,
 //                                              asks its issuers whether it has been revoked
+//   PDF_KALAM-firma person                     the full name of the person signed in to Windows, or
+//                                              nothing if their account has none
 //
 // Answers with one line of JSON. Written in C# 5, so the compiler that comes with Windows builds
 // it too: see scripts/signer.mjs.
@@ -51,6 +53,7 @@ static class Program
             string command = args.Length > 0 ? args[0] : "";
             if (command == "list") answer = List();
             else if (command == "chain" && args.Length == 2) answer = Chain(args[1]);
+            else if (command == "person") answer = "{\"name\":" + Quote(Person()) + "}";
             else if (command == "sign" && args.Length == 3)
                 answer = Sign(args[1], args[2], Convert.FromBase64String(Console.In.ReadToEnd().Trim()));
             else if (command == "trust" && args.Length == 2)
@@ -58,7 +61,7 @@ static class Program
             else if (command == "revocation" && args.Length == 2)
                 answer = Revocation(args[1], Console.In.ReadToEnd());
             else throw new Refusal("usage",
-                "list | chain <thumbprint> | sign <thumbprint> <hash> | trust <time> | revocation <time>");
+                "list | person | chain <thumbprint> | sign <thumbprint> <hash> | trust <time> | revocation <time>");
         }
         catch (Exception error)
         {
@@ -74,6 +77,19 @@ static class Program
             output.Write(bytes, 0, bytes.Length);
         }
         return exit;
+    }
+
+    [DllImport("secur32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    static extern bool GetUserNameExW(int format, StringBuilder name, ref uint size);
+
+    /// <summary>The display name of a domain or Entra ID account. A local one can have none.</summary>
+    static string Person()
+    {
+        const int Display = 3;
+        uint size = 512;
+        StringBuilder name = new StringBuilder((int)size);
+        return GetUserNameExW(Display, name, ref size) ? name.ToString().Trim() : "";
     }
 
     static string List()

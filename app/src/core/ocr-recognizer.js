@@ -536,6 +536,11 @@ export function createRecognizer({ Tensor, detection, recognition, characters })
         turned: line.turned,
       });
     }
+    // A photo: a few loose signs seen in its shapes, and not surely.
+    const seen = pieces.flatMap((piece) => piece.words);
+    const letters = seen.reduce((sum, word) => sum + word.text.length, 0);
+    if (letters < 25 && seen.reduce((sum, word) => sum + word.confidence, 0) < 85 * seen.length)
+      pieces.length = 0;
     const slopes = pieces.flatMap((piece) => (piece.slope === null ? [] : [piece.slope]));
     const rows = [
       ...readingOrder(

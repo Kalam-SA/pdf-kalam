@@ -90,6 +90,8 @@ const ask = (command, certificates, time) => {
 };
 module.exports = {
   available: () => Boolean(program()),
+  /** The full name of the person signed in to Windows, or ''. */
+  person: async () => (await run(['person'], { patience: 10000 })).name,
   list: async () => (await run(['list'])).certificates,
   chain: async (thumbprint) => (await run(['chain', thumbprintOf(thumbprint)])).chain,
   /** Whether Windows trusts `certificates[0]`, as it does for a signature made at `time`. */

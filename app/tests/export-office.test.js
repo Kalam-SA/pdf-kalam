@@ -738,25 +738,6 @@ describe('text formats', () => {
     expect(sources.some((s) => s.startsWith('data:image/png;base64,'))).toBe(true);
     expect(elements(doc, 'title')[0].textContent).toBe('Export Fixture');
   });
-
-  it('writes RTF with sections, tables and pictures', () => {
-    const rtf = text(outputs.rtf.bytes);
-    expect(rtf.startsWith('{\\rtf1')).toBe(true);
-    expect(rtf.endsWith('}')).toBe(true);
-    let depth = 0;
-    for (let i = 0; i < rtf.length; i++) {
-      if (rtf[i] === '\\') i++;
-      else if (rtf[i] === '{') depth++;
-      else if (rtf[i] === '}') depth--;
-      expect(depth).toBeGreaterThanOrEqual(0);
-    }
-    expect(depth).toBe(0);
-    expect(rtf).toContain('\\jpegblip');
-    expect(rtf).toContain('\\pngblip');
-    expect(rtf).toContain('\\trowd');
-    expect(rtf).toContain('\\lndscpsxn');
-    expect(rtf).toContain('Quarterly Report');
-  });
 });
 
 describe('progress and cancellation', () => {
@@ -819,7 +800,12 @@ describe('columns, running heads and decorations', () => {
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
     for (let n = 1; n <= 3; n++) {
       const page = doc.addPage([612, 792]);
-      page.drawText('ACME Corp Annual Review', { x: 72, y: 760, size: 9, font });
+      page.drawText('ACME Corp Annual Review', {
+        x: 72,
+        y: 760,
+        size: 9,
+        font,
+      });
       page.drawText(`Page ${n} of 3`, { x: 500, y: 30, size: 9, font });
       page.drawText(`Chapter ${n}`, { x: 72, y: 700, size: 22, font: bold });
       const left = column(n),
@@ -902,7 +888,13 @@ it('lays out rotated pages in their displayed orientation', async () => {
   const page = doc.addPage([612, 792]);
   page.setRotation(degrees(90));
   // Written to read upright as the page is shown, as landscape pages usually are.
-  page.drawText('Sideways heading', { x: 100, y: 100, size: 20, font, rotate: degrees(90) });
+  page.drawText('Sideways heading', {
+    x: 100,
+    y: 100,
+    size: 20,
+    font,
+    rotate: degrees(90),
+  });
   page.drawText('Body text below the heading on a rotated page.', {
     x: 130,
     y: 100,
@@ -1130,7 +1122,10 @@ it('leaves out what layers that are off would draw, as the page shows it', async
   const shown = doc.context.register(doc.context.obj({ Type: 'OCG', Name: 'Questions' }));
   doc.catalog.set(
     PDFName.of('OCProperties'),
-    doc.context.obj({ OCGs: [hidden, shown], D: { OFF: [hidden], Order: [hidden, shown] } }),
+    doc.context.obj({
+      OCGs: [hidden, shown],
+      D: { OFF: [hidden], Order: [hidden, shown] },
+    }),
   );
   page.node.Resources().set(PDFName.of('Properties'), doc.context.obj({ A: hidden, Q: shown }));
   page.node.Resources().set(PDFName.of('Font'), doc.context.obj({ F: font.ref }));
@@ -1293,37 +1288,19 @@ it('gives Word pages whose running heads read differently, such as Bates numbers
   }
 });
 
-it('keeps the running heads of each page in rich text exports', async () => {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  for (let i = 0; i < 3; i++) {
-    const page = doc.addPage([612, 792]);
-    page.drawText('Confidential', { x: 72, y: 750, size: 9, font });
-    page.drawText(`Body text of page ${i + 1}.`, { x: 72, y: 600, size: 11, font });
-    page.drawText(`ACME00010${i + 1}`, { x: 72, y: 40, size: 9, font });
-  }
-  const bytes = await doc.save();
-  const loading = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 });
-  try {
-    const rtf = text((await exportDocument(await loading.promise, bytes, 'rtf')).bytes);
-    const sections = rtf.split('\\sect\\sectd');
-    expect(sections).toHaveLength(3);
-    sections.forEach((section, i) => {
-      expect(section).toMatch(/\{\\header [^]*Confidential[^]*\\par\n\}/);
-      expect(section).toMatch(new RegExp(`\\{\\\\footer [^]*ACME00010${i + 1}[^]*\\\\par\\n\\}`));
-    });
-  } finally {
-    await loading.destroy();
-  }
-});
-
 it('keeps slanted (synthetic italic) text on its line, in italics', async () => {
   // Word and other writers slant a font that has no italic face with the text matrix.
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const page = doc.addPage([612, 792]);
   page.drawText('•', { x: 72, y: 700, size: 12, font, ySkew: degrees(18) });
-  page.drawText('First item of the list', { x: 108, y: 700, size: 12, font, ySkew: degrees(18) });
+  page.drawText('First item of the list', {
+    x: 108,
+    y: 700,
+    size: 12,
+    font,
+    ySkew: degrees(18),
+  });
   page.drawText('Second item of the list', { x: 108, y: 680, size: 12, font });
   const bytes = await doc.save();
   const loading = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 });
@@ -1364,8 +1341,16 @@ it('keeps a chart drawn among the text as a picture of its area, with its labels
     size: 11,
     font,
   });
-  page.drawLine({ start: { x: 100, y: 450 }, end: { x: 400, y: 450 }, thickness: 1 });
-  page.drawLine({ start: { x: 100, y: 450 }, end: { x: 100, y: 650 }, thickness: 1 });
+  page.drawLine({
+    start: { x: 100, y: 450 },
+    end: { x: 400, y: 450 },
+    thickness: 1,
+  });
+  page.drawLine({
+    start: { x: 100, y: 450 },
+    end: { x: 100, y: 650 },
+    thickness: 1,
+  });
   page.drawSvgPath('M 0 0 L 60 -40 L 120 -20 L 180 -120 L 240 -90 L 300 -170', {
     x: 100,
     y: 450,
@@ -1426,7 +1411,10 @@ it('keeps a chart drawn among the text as a picture of its area, with its labels
     for (const copy of await many.copyPages(await PDFDocument.load(bytes), Array(8).fill(0)))
       many.addPage(copy);
     const manyBytes = await many.save();
-    const manyTask = pdfjs.getDocument({ data: manyBytes.slice(), verbosity: 0 });
+    const manyTask = pdfjs.getDocument({
+      data: manyBytes.slice(),
+      verbosity: 0,
+    });
     try {
       let running = 0,
         most = 0;
@@ -1436,7 +1424,9 @@ it('keeps a chart drawn among the text as a picture of its area, with its labels
         running--;
         return options.areas.map(() => png);
       };
-      const eight = await analyzeDocument(await manyTask.promise, manyBytes, { renderPage: slow });
+      const eight = await analyzeDocument(await manyTask.promise, manyBytes, {
+        renderPage: slow,
+      });
       expect(most).toBeGreaterThan(1);
       expect(most).toBeLessThanOrEqual(4);
       for (const page of eight.pages)
@@ -1490,7 +1480,7 @@ it('lets go of each exported page’s decoded pictures once the page is read', a
   }
 });
 
-it('keeps the PDF’s web links as links in web pages, Word, rich text, Excel and PowerPoint', async () => {
+it('keeps the PDF’s web links as links in web pages, Word, Excel and PowerPoint', async () => {
   // Links were dropped: "example.com" came out as plain words that could not be followed.
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -1529,8 +1519,6 @@ it('keeps the PDF’s web links as links in web pages, Word, rich text, Excel an
     expect(rels).toContain(
       `Id="${id[1]}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/guide?a=1&amp;b=2" TargetMode="External"`,
     );
-    const rtf = new TextDecoder().decode((await exportDocument(pdf, bytes, 'rtf')).bytes);
-    expect(rtf).toMatch(/HYPERLINK "https:\/\/example\.com\/guide\?a=1&b=2".*example\.com/);
     // In a spreadsheet, the cell holding the link is the link.
     const book = await unzip((await exportDocument(pdf, bytes, 'xlsx')).bytes);
     const sheet = new TextDecoder().decode(book['xl/worksheets/sheet1.xml']);
@@ -1585,4 +1573,187 @@ it('reads a page turned on its side the way its text is written', async () => {
       await loading.destroy();
     }
   }
+});
+
+/* ------------------------------------------------------------------ PDF Kalam */
+
+describe('documents as Word, Presto and browsers write them', () => {
+  async function pageWith(draw, size = [595, 842]) {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const page = doc.addPage(size);
+    const say = (text, x, y, options = {}) =>
+      page.drawText(text, {
+        x,
+        y,
+        size: 9,
+        font: options.bold ? bold : font,
+        ...options.style,
+      });
+    const right = (text, x, y) => say(text, x - font.widthOfTextAtSize(text, 9), y);
+    const line = (x0, y0, x1, y1) =>
+      page.drawRectangle({
+        x: Math.min(x0, x1),
+        y: Math.min(y0, y1),
+        width: Math.abs(x1 - x0) || 0.5,
+        height: Math.abs(y1 - y0) || 0.5,
+        color: rgb(0.6, 0.6, 0.6),
+      });
+    draw({ page, say, right, line });
+    const bytes = await doc.save();
+    const pdf = await pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 }).promise;
+    return { pdf, bytes };
+  }
+  const words = (cell) => cell.paragraphs.map((p) => p.runs.map((r) => r.text).join('')).join('\n');
+  const tableText = (table) => table.rows.map((row) => row.cells.map(words));
+
+  it('joins the borders that Word draws in pieces into one table', async () => {
+    const { pdf, bytes } = await pageWith(({ say, line }) => {
+      const xs = [60, 200, 320];
+      for (let r = 0; r <= 3; r++)
+        for (let c = 0; c < 2; c++) line(xs[c] + 0.5, 700 - r * 30, xs[c + 1], 700 - r * 30);
+      // Each side of a row in two pieces that touch neither line of the next row.
+      for (let r = 0; r < 3; r++)
+        for (const x of xs) {
+          line(x, 700 - r * 30, x, 696 - r * 30);
+          line(x, 696 - r * 30, x, 670 - r * 30);
+        }
+      ['Asunto', 'Bilbao', 'Madrid'].forEach((t, r) => say(t, 66, 682 - r * 30));
+      ['Personas', '26', '147'].forEach((t, r) => say(t, 206, 682 - r * 30));
+    });
+    const { pages } = await analyzeDocument(pdf, bytes);
+    const [table, ...rest] = pages[0].blocks;
+    expect(rest).toEqual([]);
+    expect(table).toMatchObject({
+      type: 'table',
+      ruled: true,
+      borders: { color: '999999' },
+    });
+    expect(tableText(table)).toEqual([
+      ['Asunto', 'Personas'],
+      ['Bilbao', '26'],
+      ['Madrid', '147'],
+    ]);
+  });
+
+  it('finds the columns of a table with lines only between rows, and its boxes to tick', async () => {
+    const { pdf, bytes } = await pageWith(({ page, say, line }) => {
+      const xs = [40, 62, 260, 300];
+      for (const y of [700, 640, 600]) for (let c = 0; c < 3; c++) line(xs[c], y, xs[c + 1], y);
+      say('Nombre', 64, 688, { bold: true });
+      say('Vale', 264, 688, { bold: true });
+      [668, 624].forEach((y, r) => {
+        say(String(r + 1), 42, y);
+        say(`Tarea ${r + 1}`, 64, y, { bold: true });
+        say('Detalle de la tarea', 64, y - 12);
+        page.drawRectangle({
+          x: 270,
+          y,
+          width: 10,
+          height: 10,
+          borderWidth: 0.7,
+          borderColor: rgb(0, 0, 0),
+        });
+      });
+    });
+    const { pages } = await analyzeDocument(pdf, bytes);
+    expect(pages[0].blocks).toHaveLength(1);
+    expect(tableText(pages[0].blocks[0])).toEqual([
+      ['', 'Nombre', 'Vale'],
+      ['1', 'Tarea 1\nDetalle de la tarea', '☐'],
+      ['2', 'Tarea 2\nDetalle de la tarea', '☐'],
+    ]);
+  });
+
+  it('keeps the measurements of Presto in the same columns, as numbers', async () => {
+    const { pdf, bytes } = await pageWith(({ say, right }) => {
+      const row = (label, y, ...amounts) => {
+        if (label) say(label, 110, y);
+        [250, 300, 350, 400, 425].forEach((x, k) => amounts[k] && right(amounts[k], x, y));
+      };
+      say('07.15', 60, 740);
+      say('M2 SOLADO DE TERRAZO', 110, 740);
+      row('COCINA', 700, '1', '31,20', '13,50', '294,84', '0.70');
+      row('ALTILLO', 680, '1', '1.033,60', '1,00', '723,52', '0.70');
+      row('PLANTA BAJA', 660);
+      row('PORCHE', 640, '2', '', '', '2,00');
+      right('1.020,36', 350, 625);
+      right('25,00', 425, 625);
+      right('25.509,00', 500, 625);
+    });
+    const out = await exportDocument(pdf, bytes, 'xlsx', { singleSheet: true });
+    const files = await unzip(out.bytes);
+    const sheet = parseXml(text(files['xl/worksheets/sheet1.xml']), 'sheet');
+    const strings = elements(parseXml(text(files['xl/sharedStrings.xml']), 's'), 't').map(
+      (t) => t.textContent,
+    );
+    const cells = {};
+    for (const c of elements(sheet, 'c')) {
+      const v = elements(c, 'v')[0]?.textContent;
+      if (v != null) cells[attr(c, 'r')] = attr(c, 't') === 's' ? strings[v] : Number(v);
+    }
+    const column = (value) =>
+      Object.keys(cells)
+        .filter((ref) => cells[ref] === value)
+        .map((ref) => ref.replace(/\d+/, ''));
+    expect(column('07.15')).toEqual(['A']);
+    expect(column('COCINA')).toEqual(column('ALTILLO'));
+    expect(column(31.2)).toEqual(column(1033.6));
+    expect(column(294.84)).toEqual(column(723.52));
+    expect(column(0.7)).toEqual([...column(25), ...column(25)]);
+    expect(column(25509)).toHaveLength(1);
+    // On a slide, an empty cell without a size would make its row as tall as 18 pt text.
+    const slides = await unzip((await exportDocument(pdf, bytes, 'pptx')).bytes);
+    const table = /<a:tbl>.*<\/a:tbl>/s.exec(text(slides['ppt/slides/slide1.xml']))[0];
+    const empty = table.match(/<a:p><a:endParaRPr[^>]*>/g);
+    expect(empty.length).toBeGreaterThan(0);
+    for (const one of empty) expect(Number(/sz="(\d+)"/.exec(one)?.[1])).toBeLessThanOrEqual(1000);
+  });
+
+  it('reads amounts and dates written the Spanish way', () => {
+    const read = (value) => parseCellValue(value, { comma: true });
+    expect(read('2.531,75')).toEqual({
+      type: 'n',
+      value: 2531.75,
+      format: '#,##0.00',
+    });
+    expect(read('-36,00')).toMatchObject({ value: -36 });
+    expect(read('0,750')).toMatchObject({ value: 0.75 });
+    expect(read('0.70')).toMatchObject({ value: 0.7 });
+    expect(read('415,06 €')).toMatchObject({
+      value: 415.06,
+      format: '#,##0.00\\ "€"',
+    });
+    expect(read('05/03/24')).toMatchObject({
+      value: 45356,
+      format: 'dd/mm/yy',
+    });
+    for (const code of ['07.15', '1.10', '00307', '1.2.3', '11,25 / 13,50'])
+      expect(read(code)).toEqual({ type: 's', value: code });
+    // Written the English way, a comma after a lone 0 is not a thousands sign.
+    expect(parseCellValue('0,750')).toEqual({ type: 's', value: '0,750' });
+  });
+
+  it('exports a plan as a picture of its page', async () => {
+    const { pdf, bytes } = await pageWith(({ page, say }) => {
+      for (let k = 0; k < 80; k++)
+        page.drawLine({
+          start: { x: 50 + k, y: 100 },
+          end: { x: 200 + k * 3, y: 600 },
+          thickness: 0.5,
+        });
+      say('17,30', 300, 700);
+    });
+    const png = await encodePng({
+      width: 2,
+      height: 2,
+      data: new Uint8Array(12),
+      kind: 2,
+    });
+    const { pages } = await analyzeDocument(pdf, bytes, {
+      renderPage: async () => png,
+    });
+    expect(pages[0].blocks.map((b) => b.type)).toEqual(['image']);
+  });
 });

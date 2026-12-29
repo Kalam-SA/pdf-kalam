@@ -1,9 +1,8 @@
 /**
- * Plain text, HTML and RTF from an export document model (see export-layout.js).
+ * Plain text and HTML from an export document model (see export-layout.js).
  *
  *   writeText(model) -> string   reading order; tables as tab-separated rows; "\f" between pages
  *   writeHtml(model, { title }) -> string   semantic headings, paragraphs, lists, tables, images
- *   writeRtf(model) -> string   paragraphs, headings, tables, pictures and per-page sections
  */
 import { xml } from './ooxml-zip.js';
 import { linkStretches } from './export-layout.js';
@@ -146,6 +145,7 @@ function htmlParagraph(block, body) {
   if (!block.list && block.indent > 2) style.push(`margin-left:${Math.round(block.indent)}pt`);
   if (!block.list && Math.abs(block.firstLine) > 2)
     style.push(`text-indent:${Math.round(block.firstLine)}pt`);
+  if (block.ruleBelow) style.push(`border-bottom:1px solid #${block.ruleBelow.color}`);
   const attr = style.length ? ` style="${style.join(';')}"` : '';
   // Heading runs need not repeat the heading's own bold weight.
   const runs = block.heading
@@ -162,7 +162,13 @@ function htmlParagraph(block, body) {
 }
 
 function htmlTable(block, body) {
-  let out = '<table>';
+  // The lines of the page: around each cell, only between rows, or none.
+  const { rows: across, color = 'ddd' } = block.borders || {};
+  let out = !block.ruled
+    ? '<table class="plain">'
+    : across
+      ? `<table class="rows" style="border-color:#${color}">`
+      : '<table>';
   for (const row of block.rows) {
     out += '<tr>';
     for (const cell of row.cells) {
@@ -174,6 +180,9 @@ function htmlTable(block, body) {
       const style = [];
       if (cell.align && cell.align !== 'left') style.push(`text-align:${cell.align}`);
       if (cell.fill) style.push(`background:#${cell.fill}`);
+      if (block.ruled && block.borders && !(across && row.header))
+        style.push(`border-color:#${color}`);
+      if (across && row.header) style.push('border-bottom:0');
       if (style.length) attrs.push(`style="${style.join(';')}"`);
       out += `<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${cell.paragraphs.map((p) => htmlRuns(p.runs, body)).join('<br>')}</${tag}>`;
     }
@@ -257,144 +266,7 @@ export function writeHtml(model, { title = '', lang = 'en' } = {}) {
     `body{font-family:'${body.font}',sans-serif;font-size:${body.size}pt;line-height:1.35;max-width:52em;margin:2em auto;padding:0 1em;color:#000}` +
     `section.page{margin-bottom:2em}section.page+section.page{border-top:1px solid #ccc;padding-top:1em}` +
     `header,footer{color:#666;font-size:0.85em}table{border-collapse:collapse;margin:0.6em 0}td,th{padding:2px 6px;vertical-align:top;border:1px solid #ddd}` +
+    `table.plain td,table.plain th{border:0}table.rows td,table.rows th{border-width:0 0 1px}` +
     `th{text-align:left}figure{margin:0.6em 0}img{max-width:100%;height:auto}.tab{display:inline-block;min-width:2em}p{margin:0.35em 0}`;
   return `<!DOCTYPE html>\n<html lang="${xml(lang || 'en')}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${xml(title || 'Document')}</title>\n<style>${css}</style>\n</head>\n<body>\n${html}</body>\n</html>\n`;
-}
-
-/* ---------------------------------------------------------------- RTF */
-
-const rtfText = (text) =>
-  String(text)
-    .replace(/[\\{}]/g, (c) => '\\' + c)
-    .replace(/\t/g, '\\tab ')
-    .replace(/[^\x00-\x7f]/gu, (c) => {
-      const code = c.codePointAt(0);
-      if (code > 0xffff) {
-        const hi = Math.floor((code - 0x10000) / 0x400) + 0xd800,
-          lo = ((code - 0x10000) % 0x400) + 0xdc00;
-        return `\\u${hi - 65536}?\\u${lo - 65536}?`;
-      }
-      return `\\u${code > 32767 ? code - 65536 : code}?`;
-    });
-
-export function writeRtf(model) {
-  const fonts = [model.body.font];
-  const colors = ['000000'];
-  const fontIndex = (name) => {
-    if (!fonts.includes(name)) fonts.push(name);
-    return fonts.indexOf(name);
-  };
-  const colorIndex = (hex) => {
-    if (!colors.includes(hex)) colors.push(hex);
-    return colors.indexOf(hex) + 1;
-  };
-  const tw = (pt) => Math.round(pt * 20);
-  const runs = (list) =>
-    linkStretches(list)
-      .map(({ link, runs: stretch }) => {
-        const content = plainRuns(stretch);
-        // A web link of the PDF is a HYPERLINK field, as Word writes one.
-        return link && content
-          ? `{\\field{\\*\\fldinst{HYPERLINK "${rtfText(link).replace(/"/g, '%22')}"}}{\\fldrslt{${content}}}}`
-          : content;
-      })
-      .join('');
-  const plainRuns = (list) =>
-    list
-      .map((r) => {
-        if (r.tab) return '\\tab ';
-        if (!r.text) return '';
-        const props = [
-          `\\f${fontIndex(r.font || model.body.font)}`,
-          `\\fs${Math.max(2, Math.round((r.size || model.body.size) * 2))}`,
-        ];
-        if (r.bold) props.push('\\b');
-        if (r.italic) props.push('\\i');
-        if (r.underline) props.push('\\ul');
-        if (r.strike) props.push('\\strike');
-        if (r.script === 'superscript') props.push('\\super');
-        if (r.script === 'subscript') props.push('\\sub');
-        if (r.color && r.color !== '000000') props.push(`\\cf${colorIndex(r.color)}`);
-        return `{${props.join('')} ${rtfText(r.text)}}`;
-      })
-      .join('');
-  const counters = new Map();
-  const hex = (bytes) => {
-    let s = '';
-    for (let i = 0; i < bytes.length; i++) {
-      s += bytes[i].toString(16).padStart(2, '0');
-      if (i % 64 === 63) s += '\n';
-    }
-    return s;
-  };
-  let body = '';
-  const paragraph = (block) => {
-    const align = { center: '\\qc', right: '\\qr', justify: '\\qj' }[block.align] || '\\ql';
-    const before = Math.max(0, Math.min(72, block.gapAbove ?? 0));
-    const outline = block.heading ? `\\outlinelevel${block.heading - 1}` : '';
-    const marker = block.list ? `${markerText(block.list, counters)}\\tab ` : '';
-    const indent = block.list
-      ? `\\li${tw(block.indent)}\\fi${tw(block.firstLine || -18)}`
-      : `\\li${tw(block.indent || 0)}\\fi${tw(block.firstLine || 0)}`;
-    const tabs = block.tabs
-      ? block.tabs
-          .map(
-            (t) =>
-              `${t.kind === 'right' ? '\\tqr' : t.kind === 'center' ? '\\tqc' : ''}\\tx${tw(t.pos)}`,
-          )
-          .join('')
-      : '';
-    return `\\pard\\plain${outline}${align}${indent}\\sb${tw(before)}\\sa0${tabs} ${marker ? `{\\f0 ${marker}}` : ''}${runs(block.runs)}\\par\n`;
-  };
-  model.pages.forEach((page, k) => {
-    const m = page.margins;
-    body += `${k ? '\\sect' : ''}\\sectd\\sbkpage\\pgwsxn${tw(page.width)}\\pghsxn${tw(page.height)}${page.width > page.height ? '\\lndscpsxn' : ''}\\marglsxn${tw(m.left)}\\margrsxn${tw(m.right)}\\margtsxn${tw(m.top)}\\margbsxn${tw(m.bottom)}\n`;
-    // Each page is a section of its own, with the running heads that page shows.
-    for (const [kind, blocks] of [
-      ['header', page.header],
-      ['footer', page.footer],
-    ])
-      if (blocks.length)
-        body += `{\\${kind} ${blocks.map((block) => paragraph({ ...block, gapAbove: 0 })).join('')}}\n`;
-    for (const block of page.blocks) {
-      if (block.type === 'paragraph') {
-        body += paragraph(block);
-      } else if (block.type === 'table') {
-        for (const row of block.rows) {
-          let def = `\\trowd\\trgaph43\\trleft${tw(Math.max(0, block.columns[0] - (block.column?.x0 ?? block.columns[0])))}`;
-          for (const cell of row.cells) {
-            if (block.ruled)
-              def +=
-                '\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10';
-            if (cell.rowSpan > 1) def += '\\clvmgf';
-            if (cell.merged) def += '\\clvmrg';
-            if (cell.fill) def += `\\clcbpat${colorIndex(cell.fill)}`;
-            def += `\\cellx${tw(block.columns[cell.col + cell.span] - (block.column?.x0 ?? block.columns[0]))}`;
-          }
-          body += def + '\n';
-          for (const cell of row.cells) {
-            const align = { center: '\\qc', right: '\\qr' }[cell.align] || '\\ql';
-            body += `\\pard\\plain\\intbl${align} ${cell.paragraphs.map((p) => runs(p.runs)).join('\\line ')}\\cell\n`;
-          }
-          body += '\\row\n';
-        }
-        body += '\\pard\\plain\\par\n';
-      } else if (block.type === 'image') {
-        const p = block.picture;
-        const blip = p.mime === 'image/png' ? '\\pngblip' : '\\jpegblip';
-        const align = { center: '\\qc', right: '\\qr' }[block.align] || '\\ql';
-        body += `\\pard\\plain${align}{\\pict${blip}\\picw${p.width || 1}\\pich${p.height || 1}\\picwgoal${tw(block.w)}\\pichgoal${tw(block.h)}\n${hex(p.bytes)}}\\par\n`;
-      }
-    }
-  });
-  const fontTable = fonts.map((f, i) => `{\\f${i}\\fnil ${rtfText(f)};}`).join('');
-  const colorTable =
-    ';' +
-    colors
-      .map(
-        (c) =>
-          `\\red${parseInt(c.slice(0, 2), 16)}\\green${parseInt(c.slice(2, 4), 16)}\\blue${parseInt(c.slice(4, 6), 16)};`,
-      )
-      .join('');
-  return `{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl${fontTable}}{\\colortbl${colorTable}}\\viewkind4\n${body}}`;
 }

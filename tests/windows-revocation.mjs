@@ -16,6 +16,11 @@ const at = (name) => path.join(work, name);
 const openssl = (...args) => execFileSync('openssl', args, { cwd: work, stdio: ['ignore', 'pipe', 'pipe'] });
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/* The same program tells who is signed in: a name, or nothing, but never a failure. */
+const { name: person } = JSON.parse(execFileSync(signer, ['person'], { encoding: 'utf8' }));
+assert.equal(typeof person, 'string');
+console.log('ok   the person signed in:', person || '(this account has no full name)');
+
 /* The authorities' web server. */
 const hits = [];
 const server = http.createServer((request, response) => {

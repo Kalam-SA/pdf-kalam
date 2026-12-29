@@ -137,7 +137,12 @@ class SlideWriter {
   link(url) {
     let rel = this.rels.find((r) => r.type === 'hyperlink' && r.target === url);
     if (!rel) {
-      rel = { id: `rId${this.rels.length + 1}`, type: 'hyperlink', target: url, external: true };
+      rel = {
+        id: `rId${this.rels.length + 1}`,
+        type: 'hyperlink',
+        target: url,
+        external: true,
+      };
       this.rels.push(rel);
     }
     return rel.id;
@@ -206,14 +211,30 @@ class SlideWriter {
     const widths = [];
     for (let k = 0; k < block.columns.length - 1; k++)
       widths.push(Math.max(1, Math.round((block.columns[k + 1] - block.columns[k]) * s * E)));
-    const border = block.ruled
-      ? `<a:solidFill><a:srgbClr val="000000"/></a:solidFill>`
-      : '<a:noFill/>';
-    const lines = ['lnL', 'lnR', 'lnT', 'lnB']
-      .map((tag) => `<a:${tag} w="${block.ruled ? 9525 : 0}">${border}</a:${tag}>`)
-      .join('');
+    const drawn = block.borders || { color: '000000', weight: 0.75 };
+    const linesOf = (row) =>
+      ['lnL', 'lnR', 'lnT', 'lnB']
+        .map((tag) => {
+          const shown =
+            block.ruled &&
+            !(drawn.rows && /[LR]$/.test(tag)) &&
+            !(row.open && tag === 'lnT') &&
+            !(drawn.rows && row.header && tag === 'lnB');
+          const { color, weight } = (row === block.rows[0] && tag === 'lnT' && drawn.top) || drawn;
+          return shown
+            ? `<a:${tag} w="${Math.round(weight * E)}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill></a:${tag}>`
+            : `<a:${tag} w="0"><a:noFill/></a:${tag}>`;
+        })
+        .join('');
     let rows = '';
     block.rows.forEach((row) => {
+      const lines = linesOf(row);
+      // An empty cell counts as 18 pt text unless told otherwise, and would make its row taller.
+      const sizes = row.cells.flatMap((c) =>
+        c.paragraphs.flatMap((p) => p.runs.map((r) => r.size)),
+      );
+      const least = Math.min(...sizes.filter((n) => n > 0), row.h / 1.3 || 11, 18);
+      const empty = Math.max(100, Math.round(least * s * 100));
       rows += `<a:tr h="${Math.max(1, Math.round(row.h * s * E))}">`;
       const covered = new Array(widths.length).fill(null);
       for (const cell of row.cells)
@@ -239,11 +260,13 @@ class SlideWriter {
                   }),
                 )
                 .join('')
-            : `<a:p><a:endParaRPr lang="${this.lang}" dirty="0"/></a:p>`;
+            : `<a:p><a:endParaRPr lang="${this.lang}" sz="${empty}" dirty="0"/></a:p>`;
+        const first = slot?.first ? cell.paragraphs[0] : null;
+        const inset = (n) => Math.round(Math.max(0, n || 0) * s * E);
         const fill = cell?.fill
           ? `<a:solidFill><a:srgbClr val="${cell.fill}"/></a:solidFill>`
           : '<a:noFill/>';
-        rows += `<a:tc${attrs}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs}</a:txBody><a:tcPr marL="${Math.round(2 * s * E)}" marR="${Math.round(2 * s * E)}" marT="0" marB="0" anchor="ctr">${lines}${fill}</a:tcPr></a:tc>`;
+        rows += `<a:tc${attrs}><a:txBody><a:bodyPr/><a:lstStyle/>${paragraphs}</a:txBody><a:tcPr marL="${inset(first?.left)}" marR="${inset(first?.right)}" marT="${inset(first?.before)}" marB="0" anchor="t">${lines}${fill}</a:tcPr></a:tc>`;
       }
       rows += '</a:tr>';
     });

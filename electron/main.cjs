@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const certificates = require('./certificates.cjs');
+const person = require('./person.cjs');
 const printing = require('./printing.cjs');
 const { Files, describe } = require('./files.cjs');
 const { Tabs } = require('./tabs.cjs');
@@ -161,6 +162,10 @@ answer('set-language', (_win, chosen, tab) => {
   fs.writeFileSync(settingsFile, JSON.stringify({ ...readSettings(), language: chosen }, null, 1));
   tabs.reload(tab);
 });
+ipcMain.on('account', (event) => {
+  event.returnValue = person.account();
+});
+answer('person', () => person.fullName());
 ipcMain.on('language', (event) => {
   event.returnValue = getLanguage();
 });
