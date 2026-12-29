@@ -2,6 +2,19 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.7.0 (29 de diciembre de 2026)
+
+- El programa arranca en la pantalla de Inicio, sin una hoja en blanco, y con la ventana maximizada.
+  Las pestañas nuevas también empiezan en Inicio.
+- La barra de Windows se une a la de menús y pestañas: siempre gris (#4A4B4C), con los botones de
+  minimizar, maximizar y cerrar en naranja.
+- Los PDF se abren con una página entera a la vista, sin desplazamiento, y la rueda del ratón pasa de
+  página. Si un PDF indica cómo quiere abrirse, se respeta.
+- Botones de vista en la columna derecha: una página, dos páginas, desplazamiento, página entera,
+  ajustar al ancho y girar la página.
+- Iconos nuevos, más simples: dibujos de línea de un solo grosor, sin rellenos ni detalles pequeños.
+- El tema oscuro usa el gris de Grupo Kalam (#4A4B4C) de fondo.
+
 ## 0.6.2 (28 de diciembre de 2026)
 
 - Pantalla de carga más cuadrada, ceñida al texto, con las esquinas más redondeadas y sin la línea.
