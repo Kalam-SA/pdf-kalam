@@ -5,6 +5,7 @@
  * fields named after their labels. Nothing is changed; the caller offers the candidates and
  * creates the accepted ones with addFormField.
  */
+import { t } from '../i18n/index.js';
 import {
   PDFArray,
   PDFDict,
@@ -890,7 +891,7 @@ export function detectFormFields(doc, pageIndex, { textContent } = {}) {
   return readingOrder(accepted).map(({ label, ...candidate }) => {
     let base =
       label ||
-      `${candidate.type === 'checkbox' ? 'Check Box' : 'Text'}${++counters[candidate.type]}`;
+      `${t(candidate.type === 'checkbox' ? 'Check Box' : 'Text')}${++counters[candidate.type]}`;
     const count = (used.get(base) ?? 0) + 1;
     used.set(base, count);
     const rect = turned(back, candidate.rect);

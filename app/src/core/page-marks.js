@@ -3,6 +3,7 @@
  * as pagination artifacts so assistive technology skips them, and made of ordinary text so the
  * Text tool can still revise or remove them one page at a time.
  */
+import { t } from '../i18n/index.js';
 import { PDFName, PDFOperator, PDFOperatorNames, degrees } from 'pdf-lib';
 import { assertSupportedText, color, embedFont, visibleBox } from './document.js';
 import { pageRotation, pageUserUnit } from './structure.js';
@@ -12,8 +13,8 @@ export const WATERMARK_SIZES = { small: 0.4, medium: 0.55, large: 0.7 };
 export const WATERMARK_LAYOUTS = { diagonal: 45, horizontal: 0 };
 export const NUMBER_FORMATS = {
   plain: '{n}',
-  page: 'Page {n}',
-  of: 'Page {n} of {N}',
+  page: t('Page {n}'),
+  of: t('Page {n} of {N}'),
   slash: '{n} / {N}',
   dashes: '- {n} -',
 };

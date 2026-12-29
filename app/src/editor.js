@@ -7892,7 +7892,7 @@ export function createEditor({
             'label',
             { for: id, title: field.tooltip ? field.name : null },
             (field.tooltip || field.name) +
-              (field.readOnly ? ' (read only)' : field.required ? ' (required)' : ''),
+              (field.readOnly ? ' (read only)' : field.required ? t(' (required)') : ''),
           ),
           control,
         ),
@@ -8589,10 +8589,10 @@ export function createEditor({
                   onSelect: run(() => organizeActions.rotate(chosen, -90)),
                 },
                 ...[
-                  [-1, 'earlier', 'ArrowLeft'],
-                  [1, 'later', 'ArrowRight'],
-                ].map(([delta, word, glyph]) => ({
-                  label: `Move ${chosen.length === 1 ? 'page' : 'pages'} ${word}`,
+                  [-1, chosen.length === 1 ? 'Move page earlier' : 'Move pages earlier', 'ArrowLeft'],
+                  [1, chosen.length === 1 ? 'Move page later' : 'Move pages later', 'ArrowRight'],
+                ].map(([delta, label, glyph]) => ({
+                  label,
                   glyph,
                   permission: 'assemble',
                   disabled: busy || !organizer.canMove(delta),
@@ -10791,7 +10791,7 @@ export function createEditor({
     const rangeInput = el('input', {
       type: 'text',
       class: 'input',
-      placeholder: 'e.g. 1-3, 5',
+      placeholder: t('e.g. 1-3, 5'),
       'aria-label': 'Pages of the other PDF',
       // No number pad: a phone's has no "-" or "," for ranges and lists.
       autocomplete: 'off',
@@ -10927,7 +10927,7 @@ export function createEditor({
     const rangeInput = el('input', {
       type: 'text',
       class: 'input',
-      placeholder: 'e.g. 1-3, 5',
+      placeholder: t('e.g. 1-3, 5'),
       'aria-label': 'Page range',
       // No number pad: a phone's has no "-" or "," for ranges and lists.
       autocomplete: 'off',
@@ -10995,7 +10995,7 @@ export function createEditor({
     if (!pdf) return;
     const text = el('input', {
       class: 'input',
-      value: 'CONFIDENTIAL',
+      value: t('CONFIDENTIAL'),
       maxlength: 200,
       autocomplete: 'off',
       required: true,
@@ -11011,7 +11011,7 @@ export function createEditor({
     );
     const size = selectInput(
       'watermark-size',
-      Object.keys(WATERMARK_SIZES).map((key) => [key, key[0].toUpperCase() + key.slice(1)]),
+      Object.keys(WATERMARK_SIZES).map((key) => [key, t(key[0].toUpperCase() + key.slice(1))]),
       'medium',
     );
     const colorPick = el('input', { type: 'color', value: '#000000' });
@@ -11102,7 +11102,7 @@ export function createEditor({
           autocomplete: 'off',
           placeholder:
             slot === 'bottomCenter'
-              ? 'Page {page} of {pages}'
+              ? t('Page {page} of {pages}')
               : slot === 'topLeft'
                 ? '{title}'
                 : slot === 'topRight'
@@ -11211,7 +11211,7 @@ export function createEditor({
       'numbers-position',
       NUMBER_POSITIONS.map((key) => {
         const [vertical, horizontal] = key.split('-');
-        return [key, `${vertical[0].toUpperCase() + vertical.slice(1)} ${horizontal}`];
+        return [key, t(`${vertical[0].toUpperCase() + vertical.slice(1)} ${horizontal}`)];
       }),
       'bottom-center',
     );
@@ -12620,14 +12620,15 @@ export function createEditor({
   }
   /** Visit every page's fields by rows or by columns; an order already in place is no edit. */
   async function orderFieldTabs(order) {
+    const each = t(order);
     let changed = null;
     await formDesignEdit(async (doc) => {
       const { setFieldTabOrder } = await loadForms();
       const results = doc.getPageIndices().map((i) => setFieldTabOrder(doc, i, order));
       changed = results.some((result) => result !== false);
       return changed ? undefined : false;
-    }, `Fields are visited ${order} by ${order}.`);
-    if (changed === false && !destroyed) toast(`Fields are already visited ${order} by ${order}.`);
+    }, `Fields are visited ${each} by ${each}.`);
+    if (changed === false && !destroyed) toast(`Fields are already visited ${each} by ${each}.`);
   }
   /** Name, tooltip, flags, and the settings of the field's type. */
   async function fieldPropertiesDialog(field, { created = false } = {}) {
@@ -13498,7 +13499,7 @@ export function createEditor({
       watermark: el('input', {
         id: 'batch-watermark-text',
         class: 'input',
-        value: 'CONFIDENTIAL',
+        value: t('CONFIDENTIAL'),
         maxlength: 200,
         'aria-label': 'Watermark text',
       }),
@@ -14163,7 +14164,7 @@ export function createEditor({
     const points = el('input', {
       type: 'text',
       class: 'input',
-      placeholder: 'e.g. 3, 7',
+      placeholder: t('e.g. 3, 7'),
       'aria-label': 'Pages where new parts begin',
       // No number pad: a phone's has no "-" or "," for ranges and lists.
       autocomplete: 'off',
@@ -14187,7 +14188,7 @@ export function createEditor({
       // "Every 2 pages": the number alone did not say what it counts.
       choice('every', 'Every', count > MAX_SPLIT_FILES, [
         every,
-        el('span', { 'aria-hidden': 'true' }, 'pages'),
+        el('span', { 'aria-hidden': 'true' }, t('pages')),
       ]),
       choice('at', 'New part before pages', false, points),
     );
