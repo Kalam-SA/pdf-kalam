@@ -3117,7 +3117,8 @@ kbd {
   flex: 0 1 170px;
   width: 170px;
 }
-.text-font-note {
+.text-font-note,
+.text-cell-note {
   margin: 0;
   font-size: 11px;
   line-height: 1.4;

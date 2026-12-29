@@ -33,6 +33,8 @@ function spacing(previous, run, line) {
     !previous?.groupable ||
     !run.groupable ||
     run.column ||
+    // Two cells of a table never share a line, however close their texts are.
+    (previous.cell || null) !== (run.cell || null) ||
     previous.barrier !== run.barrier ||
     previous.paragraphData !== run.paragraphData ||
     pathKey(previous) !== pathKey(run)
@@ -370,11 +372,14 @@ export async function replaceTextGroup(
     });
     // A justified paragraph spreads the words of each line that wraps across its width.
     const justify = paragraph?.align === 'justify';
+    // Centred lines, and lines that end at the right, are each placed by their own width.
+    const side = ['center', 'right'].includes(paragraph?.align) ? paragraph.align : null;
     // Word spacing is how many PDFs justify their lines; a justified paragraph spaces its words
     // itself, so the spacing a line had does not carry over to the lines it now wraps into.
     const runs = justify
       ? group.parts.map((run) => ({ ...run, state: { ...run.state, wordSpacing: 0 } }))
       : group.parts;
+    const along = (run) => Math.hypot(run.transform[0], run.transform[1]) / run.state.size;
     const prepared = paragraph && text.replaceAll('\n', '') ? [await formatting(runs[0], 2)] : [];
     const wrapped = new Set();
     if (justify)
@@ -442,12 +447,38 @@ export async function replaceTextGroup(
       }
     }
     if (justify) await spread();
+    /** What is left of a line's room past its last letter: the spaces after it take none. */
+    function spareRoom(items, room) {
+      let total = 0,
+        trailing = 0;
+      for (const item of items) {
+        if (item.gap) {
+          total += Math.hypot(...item.gap);
+          trailing = 0;
+          continue;
+        }
+        total += item.width * along(item.run);
+        const tail = item.text.match(/\s*$/)[0];
+        if (tail.length === item.text.length) trailing += item.width * along(item.run);
+        else if (!tail) trailing = 0;
+        else if (item.words) trailing = item.words.at(-1).width * along(item.run);
+        else {
+          try {
+            const code = item.font?.embedder instanceof StandardFontEmbedder ? '00' : '0000';
+            const spaces = item.font ? `<${code.repeat(tail.length)}>` : null;
+            trailing = advance(item.run, tail, item.size, item.font, spaces) * along(item.run);
+          } catch {
+            trailing = 0;
+          }
+        }
+      }
+      return room - (total - trailing);
+    }
     /**
      * Widen the spaces of each wrapped line until it reaches the paragraph's right edge. A
      * line kept in its original glyphs is left as drawn when it already ends there.
      */
     async function spread() {
-      const along = (run) => Math.hypot(run.transform[0], run.transform[1]) / run.state.size;
       const column = along(group) * paragraph.width;
       const rows = new Map();
       for (const item of prepared)
@@ -455,30 +486,7 @@ export async function replaceTextGroup(
           rows.set(item.row, [...(rows.get(item.row) || []), item]);
       for (const [row, items] of rows) {
         const room = column - (row === 0 ? along(group) * (paragraph.indent || 0) : 0);
-        const spare = () => {
-          let total = 0,
-            trailing = 0;
-          for (const item of items) {
-            if (item.gap) {
-              total += Math.hypot(...item.gap);
-              trailing = 0;
-              continue;
-            }
-            total += item.width * along(item.run);
-            const tail = item.text.match(/\s*$/)[0];
-            if (tail.length === item.text.length) trailing += item.width * along(item.run);
-            else if (!tail) trailing = 0;
-            else if (item.words) trailing = item.words.at(-1).width * along(item.run);
-            else {
-              try {
-                trailing = advance(item.run, tail, item.size, null) * along(item.run);
-              } catch {
-                trailing = 0;
-              }
-            }
-          }
-          return room - (total - trailing);
-        };
+        const spare = () => spareRoom(items, room);
         let extra = spare();
         if (Math.abs(extra) < 0.25) continue;
         // Original glyphs that do not reach the edge are spaced again from their characters.
@@ -522,6 +530,17 @@ export async function replaceTextGroup(
         .map((n) => (n * (paragraph?.indent || 0)) / group.state.size),
       pen = baseline.map((n, i) => n + indent[i]);
     let line = 0;
+    /** Moves the pen to where the text of a centred or right-hand line starts. */
+    const toSide = () => {
+      if (!side) return;
+      const items = prepared.filter((item) => item.row === line);
+      const spare = items.length ? spareRoom(items, along(group) * paragraph.width) : 0;
+      const shift =
+        (side === 'center' ? spare / 2 : spare) / Math.hypot(...group.transform.slice(0, 2));
+      pen[0] += group.transform[0] * shift;
+      pen[1] += group.transform[1] * shift;
+    };
+    toSide();
     const inverseCtm = inverse(first.state.ctm),
       commands = ['q', ...(wrapper?.textObject ? ['BT'] : [])];
     const items = [];
@@ -536,6 +555,7 @@ export async function replaceTextGroup(
           baseline[0] - group.transform[2] * factor * (lineOffsets?.[line] ?? leading * line);
         pen[1] =
           baseline[1] - group.transform[3] * factor * (lineOffsets?.[line] ?? leading * line);
+        toSide();
         continue;
       }
       if (item.gap) {
@@ -659,7 +679,9 @@ export async function replaceTextGroup(
         writeParagraphData(
           [...origin, ...width, ...spacing],
           items,
-          styled || justify ? { underline, strikethrough, line: !paragraph, justify } : undefined,
+          styled || justify || side
+            ? { underline, strikethrough, line: !paragraph, justify, side }
+            : undefined,
           paragraph?.indent > 0 && paragraph.width > 0
             ? Math.min(paragraph.indent / paragraph.width, 0.95)
             : 0,

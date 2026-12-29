@@ -1,6 +1,7 @@
 import { groupTextRuns } from './text-group.js';
 import { paragraphVector } from './paragraph-data.js';
 import { hasRightToLeft } from './bidi.js';
+import { turned } from './text-table.js';
 
 const parts = (line) => line.parts || [line];
 // A line that starts a list item: a bullet symbol (Word's symbol-font bullets included), a dash
@@ -157,6 +158,7 @@ function restoreParagraph(lines, data) {
             stored: true,
             indent: (data.indent || 0) * column,
             ...(data.justify && { align: 'justify' }),
+            ...(data.side && { align: data.side }),
           },
         }),
   };
@@ -189,6 +191,23 @@ function savedParagraphs(lines) {
   return output;
 }
 
+/** The runs of a line that show something. Word ends paragraphs with a space in another font. */
+const shown = (line) => parts(line).filter((run) => run.text.trim());
+/** The space a line ends with, which shows nothing, in page units. */
+function trailingSpace(line) {
+  let total = 0;
+  for (const run of [...parts(line)].reverse()) {
+    const spaces = run.text.length - run.text.trimEnd().length;
+    if (spaces === run.text.length) {
+      total += (run.advance / run.state.size) * height(run);
+      continue;
+    }
+    if (spaces) total += spaces * (glyphWidth(run, ' ') || 0);
+    break;
+  }
+  return total;
+}
+const inkWidth = (line) => width(line) - trailingSpace(line);
 /**
  * Whether two runs are in the same font. A program may keep one font in several pieces: Word
  * writes the lines that have a “€” or an “ª” with another copy of the font than the rest.
@@ -196,6 +215,40 @@ function savedParagraphs(lines) {
 const face = (run) =>
   `${(run.fontName || run.fontKey).replace(/^[A-Z]{6}\+/, '')} ${run.fontWeight} ${run.fontStyle}`;
 const sameFont = (a, b) => a.fontKey === b.fontKey || face(a) === face(b);
+/** The table cell a line is in, as its text says: an edited one starts with an empty run. */
+const cellOf = (line) => (shown(line)[0] || parts(line)[0]).cell || null;
+/** Where a line starts and ends in its cell, from the cell's left side. */
+function placeInCell(line) {
+  const cell = cellOf(line),
+    start = turned(line, cell)[0] - cell.x0;
+  return { start, end: start + inkWidth(line), room: cell.x1 - cell.x0 };
+}
+/** The side of its cell a line keeps to when read by itself: near the left unless it is not. */
+function ownSide({ start, end, room }, h) {
+  const right = room - end;
+  if (Math.abs(start - right) < Math.max(1, h * 0.12)) return 'center';
+  return right < start && right < h * 1.2 ? 'right' : 'left';
+}
+/** How far from the sides of its cell the text is set. */
+const padding = (start, h) => Math.min(Math.max(start, 0.5), h * 0.7);
+
+/** Whether two lines of a cell are placed by the same middle, or by the same right end. */
+function sameSide(previous, line, h) {
+  const a = placeInCell(previous),
+    b = placeInCell(line);
+  if (Math.abs(a.start - b.start) < h * 0.3) return null;
+  for (const side of ['center', 'right']) {
+    const at = ({ start, end }) => (side === 'center' ? (start + end) / 2 : end);
+    if (
+      Math.abs(at(a) - at(b)) < h * 0.12 &&
+      (side === 'right' || Math.abs(at(a) - a.room / 2) < h * 0.5)
+    )
+      return side;
+  }
+  return null;
+}
+
+const widerOf = (a, b) => (inkWidth(a) >= inkWidth(b) ? a : b);
 
 /** Combine compatible, consecutive lines while retaining every original source occurrence. */
 export function groupTextParagraphs(lines) {
@@ -203,9 +256,14 @@ export function groupTextParagraphs(lines) {
   for (const line of savedParagraphs(lines)) {
     const block = blocks.at(-1),
       previous = block?.paragraph?.lines.at(-1) || block;
-    let leading, indent;
+    let leading, indent, side;
+    const cell = cellOf(line);
+    // A tagged PDF says which paragraph each line is in.
+    const tags = previous && [parts(previous).at(-1).block, parts(line)[0].block];
+    const tagged = tags?.[0] && tags[1];
     if (
       previous &&
+      cellOf(previous) === cell &&
       !block.paragraph?.stored &&
       !line.paragraph?.stored &&
       parts(previous).every((r) => r.groupable) &&
@@ -213,14 +271,9 @@ export function groupTextParagraphs(lines) {
       parts(previous).at(-1).barrier === parts(line)[0].barrier &&
       pathKey(parts(previous)[0]) === pathKey(parts(line)[0]) &&
       // “2026) y…” may start a line of a tagged paragraph, whose items are each their own.
-      ((parts(line)[0].block && parts(previous).at(-1).block === parts(line)[0].block) ||
-        !LIST_ITEM.test(line.text)) &&
-      // A tagged PDF says which paragraph each line is in: lines of two paragraphs stay apart.
-      !(
-        parts(previous).at(-1).block &&
-        parts(line)[0].block &&
-        parts(previous).at(-1).block !== parts(line)[0].block
-      ) &&
+      ((tagged && tags[0] === tags[1]) || !LIST_ITEM.test(line.text)) &&
+      // Lines of two paragraphs stay apart.
+      !(tagged && tags[0] !== tags[1]) &&
       // Each line of right-to-left text is drawn in its own visual order, so the lines are
       // reordered for editing one by one and stay separate.
       !hasRightToLeft(previous.text) &&
@@ -240,22 +293,36 @@ export function groupTextParagraphs(lines) {
       const first = !block.paragraph && x <= -0.3 && x >= -6 ? -x * h : 0;
       const lead = block.paragraph ? (block.paragraph.indent / block.state.size) * h : first;
       const reach = (l) => width(l) + (l === (block.paragraph?.lines[0] ?? block) ? lead : 0);
-      if (
+      side = cell && !first && !block.paragraph?.indent ? sameSide(previous, line, h) : null;
+      if (side && block.paragraph && (block.paragraph.align ?? side) !== side) side = null;
+      const words = previous.text.trim().split(/\s+/);
+      const close =
         shared &&
         a.slice(0, 4).every((v, i) => Math.abs(v - b[i]) < h * 0.025) &&
-        (Math.abs(x) < 0.3 || first) &&
+        (side || ((Math.abs(x) < 0.3 || first) && !block.paragraph?.align)) &&
         -y >= 0.95 &&
         -y <= 1.8 &&
-        (!block.paragraph || Math.abs(-y - block.paragraph.leading) < 0.15) &&
-        width(line) <= reach(previous) * 1.4 + h * 2 &&
-        previous.text.trim().split(/\s+/).length >= 3 &&
-        // A line wraps early only when the next word would not fit after it. Where that word
-        // would have fit within the widest line, the break is a hard one: a paragraph ends.
-        // A line ending mid-word in a hyphen wrapped because the whole word did not fit, so
-        // the fragment after it says nothing about the break.
-        (/\p{L}[-\u00ad\u2010]\s*$/u.test(previous.text) ||
-          reach(previous) + h * 0.28 + wordWidth(line) >=
-            Math.max(width(line), ...(block.paragraph?.lines ?? [block]).map(reach)) - h * 0.1)
+        (!block.paragraph || Math.abs(-y - block.paragraph.leading) < 0.15);
+      // The width that the lines had to fill: a cell's own, or that of the widest line.
+      const room = cell
+        ? placeInCell(line).room -
+          2 * padding(placeInCell(side ? widerOf(previous, line) : previous).start, h)
+        : Math.max(width(line), ...(block.paragraph?.lines ?? [block]).map(reach));
+      // A line wraps early only when the next word would not fit after it. Where that word
+      // would have fit within the widest line, the break is a hard one: a paragraph ends.
+      // A line ending mid-word in a hyphen wrapped because the whole word did not fit, so
+      // the fragment after it says nothing about the break.
+      const wrapped =
+        /\p{L}[-\u00ad\u2010]\s*$/u.test(previous.text) ||
+        reach(previous) + h * 0.28 + wordWidth(line) >= room - h * 0.1;
+      if (
+        close &&
+        wrapped &&
+        (tagged || width(line) <= reach(previous) * 1.4 + h * 2) &&
+        // Short texts one under another are more often a list than a paragraph.
+        (tagged ||
+          words.length >= 3 ||
+          (cell && words.filter((word) => /\p{L}{2}/u.test(word)).length >= 2))
       ) {
         leading = -y;
         indent = { first, x, reach };
@@ -289,6 +356,7 @@ export function groupTextParagraphs(lines) {
     const data = paragraph.paragraph,
       { reach } = indent;
     data.upper = Math.min(data.upper, reach(previous) + height(previous) * 0.28 + wordWidth(line));
+    if (side) data.align = side;
     const offset = paragraph.parts.length;
     const last = paragraph.segments.at(-1);
     // A word cut where the line broke is whole again in the text to edit: once the lines are
@@ -328,7 +396,7 @@ export function groupTextParagraphs(lines) {
   }
   for (const block of blocks) {
     const data = block.paragraph;
-    if (!data || data.stored) continue;
+    if (!data || data.stored || data.align) continue;
     const lead = (data.indent / block.state.size) * height(block);
     const right = justified(block, (l) => width(l) + (l === data.lines[0] ? lead : 0));
     // A justified paragraph's lines end at its column's edge, which is its exact width.
@@ -337,6 +405,7 @@ export function groupTextParagraphs(lines) {
       data.width = block.advance = (right / height(block)) * block.state.size;
     }
   }
+  fitToCells(blocks);
   blocks.forEach(dropLastSpace);
   return blocks;
 }
@@ -359,4 +428,144 @@ function dropLastSpace(block) {
     return;
   block.segments = segments.slice(0, -1);
   block.text = block.segments.map((segment) => segment.text).join('');
+}
+
+const middle = (values) => [...values].sort((a, b) => a - b)[values.length >> 1];
+
+/**
+ * Makes each text of a table as wide as its cell, so that what is typed wraps there instead of
+ * running into the next cell, and finds how far down it may go (`paragraph.room`, in page
+ * units). A cell whose texts are side by side, with no line between them, is left as it is.
+ */
+function fitToCells(blocks) {
+  const cells = new Map();
+  for (const block of blocks) {
+    const cell = cellOf(block);
+    if (!cell || !block.text.trim()) continue;
+    if (!cells.has(cell)) cells.set(cell, []);
+    const y = turned(block, cell)[1],
+      h = height(block);
+    cells.get(cell).push({ block, y, h, bottom: y + block.descent * h });
+  }
+  // The space between the lines, as the cells with more than one line have it.
+  const leadings = [...cells.values()]
+    .flat()
+    .filter(({ block }) => block.paragraph)
+    .map(({ block }) => block.paragraph.leading);
+  const usual = leadings.length ? middle(leadings) : null;
+  const lines = [];
+  for (const [cell, items] of cells)
+    for (const item of items) {
+      const { block, y, h } = item;
+      const beside = items.some(
+        (other) =>
+          other !== item && other.bottom < y + h * 0.5 && other.y + other.h * 0.5 > item.bottom,
+      );
+      if (beside || !shown(block).every((run) => run.groupable) || hasRightToLeft(block.text))
+        continue;
+      // Down to the next text of the cell, or to the cell's end.
+      const next = Math.max(
+        cell.y0,
+        ...items.filter((other) => other.y < item.bottom).map((other) => other.y + other.h * 0.75),
+      );
+      lines.push({
+        block,
+        cell,
+        h,
+        alone: !block.paragraph,
+        at: placeInCell(block),
+        room: y - next,
+      });
+    }
+  for (const { block, cell, h, room } of lines) {
+    const data = block.paragraph;
+    if (data?.stored) {
+      data.room = room;
+      continue;
+    }
+    const all = data?.lines ?? [block];
+    const places = all.map(placeInCell);
+    let side = data?.align;
+    if (!data) {
+      const [own] = places;
+      // The other rows of the column tell its side better than one text can.
+      const votes = { left: 0, center: 0, right: 0 };
+      for (const other of lines) {
+        if (
+          other.block === block ||
+          !other.alone ||
+          other.cell.turn !== cell.turn ||
+          Math.abs(other.cell.x0 - cell.x0) > 1 ||
+          Math.abs(other.cell.x1 - cell.x1) > 1
+        )
+          continue;
+        const { at } = other;
+        const same = {
+          left: Math.abs(at.start - own.start) < 0.8,
+          center: Math.abs(at.start + at.end - own.start - own.end) < 1.6,
+          right: Math.abs(at.end - own.end) < 0.8,
+        };
+        // Texts as long as this one agree with it on every side.
+        if (same.left && same.right) continue;
+        for (const key of Object.keys(votes)) if (same[key]) votes[key]++;
+      }
+      const best = Math.max(...Object.values(votes));
+      const found = Object.keys(votes).filter((key) => best && votes[key] === best);
+      side = found.length === 1 ? found[0] : ownSide(own, h);
+    }
+    const start = Math.min(...places.map((place) => place.start)),
+      end = Math.max(...places.map((place) => place.end)),
+      full = cell.x1 - cell.x0;
+    const own = side === 'right' ? full - end : start;
+    // A centred text may be far from both sides: the usual distance is a small one.
+    const pad = side === 'center' ? Math.min(padding(start, h), h * 0.45) : padding(own, h);
+    let left = start,
+      right = full - pad;
+    if (side === 'center') {
+      const centre = (places[0].start + places[0].end) / 2;
+      const half = Math.max((end - start) / 2, Math.min(centre, full - centre) - pad);
+      left = centre - half;
+      right = centre + half;
+    } else if (side === 'right') {
+      left = Math.min(start, pad);
+      right = end;
+    }
+    let wide = Math.max(right - left, end - start);
+    if (data) {
+      // Wide enough for its lines, and too narrow for the word that wrapped after one of them.
+      const widest = Math.max(...all.map(inkWidth));
+      const upper = Math.min(
+        ...all.slice(1).map((line, i) => {
+          const space = trailingSpace(all[i]) || (/-$/.test(all[i].text) ? 0 : h * 0.28);
+          return inkWidth(all[i]) + space + wordWidth(line);
+        }),
+      );
+      if (data.align === 'justify') wide = (data.width / block.state.size) * h;
+      else if (upper > widest)
+        wide = Math.min(Math.max(wide, widest + h * 0.03), Math.max(widest, upper - h * 0.03));
+    }
+    if (side === 'center' && data) left = (places[0].start + places[0].end - wide) / 2;
+    if (side === 'right') left = right - wide;
+    const size = (wide / h) * block.state.size;
+    if (!data)
+      block.paragraph = {
+        lines: [{ ...block }],
+        leading: usual ?? Math.min(1.5, Math.max(1.15, block.ascent - block.descent)),
+        width: size,
+        indent: 0,
+      };
+    Object.assign(block.paragraph, { width: size, room });
+    if (side === 'center' || side === 'right') block.paragraph.align = side;
+    if (!block.parts) {
+      block.parts = [{ ...block, paragraph: undefined }];
+      block.segments = [{ text: block.text, part: 0 }];
+    }
+    block.advance = size;
+    // The frame starts at the cell's left, not where a centred or right-hand text does.
+    if (side !== 'left' && side !== 'justify') {
+      const shift = (left - places[0].start) / Math.hypot(block.transform[0], block.transform[1]);
+      const t = block.transform;
+      block.transform = [...t.slice(0, 4), t[4] + shift * t[0], t[5] + shift * t[1]];
+    }
+  }
 }
