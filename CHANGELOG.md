@@ -2,7 +2,7 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
-## Próxima versión
+## 0.8.3 (29 de diciembre de 2026)
 
 - Al escribir o modificar un texto hay un botón de enlace, junto a negrita y cursiva. El enlace va
   sobre las palabras seleccionadas, o sobre todo el texto si no hay ninguna. Si ya tienen uno, el
