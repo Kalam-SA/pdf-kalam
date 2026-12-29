@@ -1227,14 +1227,14 @@ async function embedStandardFont(doc, name) {
   return fonts.get(name);
 }
 /** Match both descriptor styles and conventional face names when selecting a fallback. */
-export const fallbackVariant = fallbackStyle;
+export { fallbackStyle as fallbackVariant };
 /**
  * The font asked for a run, as { variant, family }: a bold or italic change, a font chosen by
  * name, or both. Undefined when the run keeps its own.
  */
 export function fontChoice(run, { variant, fontStyle, fontFamily } = {}) {
   if (!variant && !fontStyle && !fontFamily) return undefined;
-  const original = fallbackVariant(run);
+  const original = fallbackStyle(run);
   return {
     family: fontFamily || null,
     variant:
@@ -1267,7 +1267,7 @@ export async function embedChoice(doc, run, choice, text, context = text) {
   const face = await writingFace(run, text, choice);
   return face
     ? embedInstalledFont(doc, face)
-    : embedFont(doc, choice?.variant || fallbackVariant(run), text, context);
+    : embedFont(doc, choice?.variant || fallbackStyle(run), text, context);
 }
 /** Whether the run's own font has the glyphs for `text`. */
 export function spells(run, text) {
@@ -1288,7 +1288,7 @@ export function spells(run, text) {
  */
 export function fallbackFace(run, text) {
   if (spells(run, text)) return null;
-  return standardFont(run.fontName || '') ? null : fallbackVariant(run);
+  return standardFont(run.fontName || '') ? null : fallbackStyle(run);
 }
 /**
  * Glyph codes for `text` in the run's own font when it has them, else in the same font as
@@ -1319,7 +1319,7 @@ export async function prepareText(doc, run, text, variant, context = text) {
       }
     }
     if (!font) {
-      font = await embedFont(doc, variant?.variant || fallbackVariant(run), text, context);
+      font = await embedFont(doc, variant?.variant || fallbackStyle(run), text, context);
       try {
         assertSupportedText(font, text);
       } catch (error) {
