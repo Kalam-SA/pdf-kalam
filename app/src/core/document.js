@@ -990,12 +990,16 @@ export async function embedInstalledFont(doc, face) {
     const tag = Array.from({ length: 6 }, () =>
       String.fromCharCode(65 + Math.floor(Math.random() * 26)),
     ).join('');
-    const font = import('@pdf-lib/fontkit').then(({ default: fontkit }) =>
-      embedChecked(doc, fontkit, face.bytes, {
-        customName: `${tag}+${face.postscriptName}`,
+    const font = import('@pdf-lib/fontkit').then(async ({ default: fontkit }) => {
+      const embedded = await embedChecked(doc, fontkit, face.bytes, {
+        // Subsets of PostScript outlines come out damaged, so those go in whole.
+        subset: !face.cff,
+        customName: face.cff ? face.postscriptName : `${tag}+${face.postscriptName}`,
         features: { liga: false, clig: false, dlig: false, calt: false },
-      }),
-    );
+      });
+      if (face.cff) embedded.embedder.serializeFont = async () => face.cff;
+      return embedded;
+    });
     fonts.set(key, font);
     font.catch(() => fonts.delete(key));
   }

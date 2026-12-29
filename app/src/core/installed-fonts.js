@@ -142,6 +142,11 @@ export function loadFace(face) {
         (face.other || face.variant !== 'regular')
       )
         throw new Error('variable font');
+      const { tables } = font.directory;
+      if (tables.CFF2) throw new Error('variable font');
+      // A PDF takes PostScript outlines (.otf) without the rest of the font file.
+      const outlines = tables['CFF '];
+      face.cff = outlines && new Uint8Array(bytes, outlines.offset, outlines.length);
       face.covers = new Set(font.characterSet);
       face.bytes = bytes;
       return face;
