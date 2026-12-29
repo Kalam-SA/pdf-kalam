@@ -8351,7 +8351,7 @@ export function createEditor({
         featured: true,
         description: 'Save the PDF, or its pages, in another format.',
         keywords:
-          'convert word docx excel xlsx spreadsheet powerpoint pptx slides rtf html txt png jpeg jpg',
+          'convert word docx excel xlsx spreadsheet powerpoint pptx slides html txt png jpeg jpg',
         sections: () => [
           {
             title: 'Export to',
@@ -8360,7 +8360,6 @@ export function createEditor({
                 ['docx', 'Microsoft Word (.docx)…', 'export-docx'],
                 ['xlsx', 'Spreadsheet (.xlsx)…', 'export-xlsx'],
                 ['pptx', 'Presentation (.pptx)…', 'export-pptx'],
-                ['rtf', 'Rich text (.rtf)…', 'export-rtf'],
                 ['html', 'Web page (.html)…', 'export-html'],
                 ['txt', 'Plain text (.txt)…', 'export-txt'],
               ].map(([format, label, glyph]) => ({
@@ -13987,7 +13986,6 @@ export function createEditor({
       pptx: 'Presentation',
       txt: 'Plain text',
       html: 'Web page',
-      rtf: 'Rich text',
     };
     const choices = pageChoices('office-pages', pdf.numPages, { all: true });
     const backgrounds = el('input', { type: 'checkbox', id: 'office-backgrounds' });
@@ -14004,7 +14002,6 @@ export function createEditor({
           pptx: 'Each page becomes a slide with its text in editable boxes and its pictures in place.',
           txt: 'The text of each page in reading order.',
           html: 'Headings, paragraphs, lists, tables, and pictures as a web page.',
-          rtf: 'Formatted text that most word processors open.',
         }[format],
       ),
       format === 'pptx' &&

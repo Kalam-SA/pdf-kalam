@@ -1,12 +1,12 @@
 /**
- * Export a PDF to Word, Excel, PowerPoint, plain text, HTML or RTF ("Export a PDF").
+ * Export a PDF to Word, Excel, PowerPoint, plain text or HTML ("Export a PDF").
  *
  *   exportDocument(pdf, bytes, format, options) -> Promise<{ bytes, blob, mime, extension }>
  *
  *   pdf      PDF.js PDFDocumentProxy of the document (text, drawing operations and decoded
  *            pictures come from it)
  *   bytes    Uint8Array of the same PDF (used to hand over JPEG pictures unchanged); optional
- *   format   'docx' | 'xlsx' | 'pptx' | 'txt' | 'html' | 'rtf'
+ *   format   'docx' | 'xlsx' | 'pptx' | 'txt' | 'html'
  *   options  {
  *     pages        zero-based page indices to export (default: every page)
  *     onProgress   (done, total) => void, called as pages are read and when the file is written
@@ -37,7 +37,7 @@ import { createImageSource, pictureBytes } from './export-images.js';
 import { writeDocx } from './export-docx.js';
 import { writeXlsx } from './export-xlsx.js';
 import { writePptx } from './export-pptx.js';
-import { writeText, writeHtml, writeRtf } from './export-text.js';
+import { writeText, writeHtml } from './export-text.js';
 
 export const EXPORT_FORMATS = {
   docx: {
@@ -55,7 +55,6 @@ export const EXPORT_FORMATS = {
     extension: 'pptx',
     mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   },
-  rtf: { label: 'Rich Text Format', extension: 'rtf', mime: 'application/rtf' },
   txt: {
     label: 'Plain text',
     extension: 'txt',
@@ -298,8 +297,7 @@ export async function exportDocument(pdf, bytes, format, options = {}) {
     }
     output = await writePptx(model, { ...common, backgrounds: rendered });
   } else if (format === 'txt') output = new TextEncoder().encode(writeText(model));
-  else if (format === 'html') output = new TextEncoder().encode(writeHtml(model, { title, lang }));
-  else output = new TextEncoder().encode(writeRtf(model));
+  else output = new TextEncoder().encode(writeHtml(model, { title, lang }));
   signal?.throwIfAborted();
   onProgress?.(total, total);
   return {

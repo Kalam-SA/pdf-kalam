@@ -738,25 +738,6 @@ describe('text formats', () => {
     expect(sources.some((s) => s.startsWith('data:image/png;base64,'))).toBe(true);
     expect(elements(doc, 'title')[0].textContent).toBe('Export Fixture');
   });
-
-  it('writes RTF with sections, tables and pictures', () => {
-    const rtf = text(outputs.rtf.bytes);
-    expect(rtf.startsWith('{\\rtf1')).toBe(true);
-    expect(rtf.endsWith('}')).toBe(true);
-    let depth = 0;
-    for (let i = 0; i < rtf.length; i++) {
-      if (rtf[i] === '\\') i++;
-      else if (rtf[i] === '{') depth++;
-      else if (rtf[i] === '}') depth--;
-      expect(depth).toBeGreaterThanOrEqual(0);
-    }
-    expect(depth).toBe(0);
-    expect(rtf).toContain('\\jpegblip');
-    expect(rtf).toContain('\\pngblip');
-    expect(rtf).toContain('\\trowd');
-    expect(rtf).toContain('\\lndscpsxn');
-    expect(rtf).toContain('Quarterly Report');
-  });
 });
 
 describe('progress and cancellation', () => {
@@ -1307,35 +1288,6 @@ it('gives Word pages whose running heads read differently, such as Bates numbers
   }
 });
 
-it('keeps the running heads of each page in rich text exports', async () => {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  for (let i = 0; i < 3; i++) {
-    const page = doc.addPage([612, 792]);
-    page.drawText('Confidential', { x: 72, y: 750, size: 9, font });
-    page.drawText(`Body text of page ${i + 1}.`, {
-      x: 72,
-      y: 600,
-      size: 11,
-      font,
-    });
-    page.drawText(`ACME00010${i + 1}`, { x: 72, y: 40, size: 9, font });
-  }
-  const bytes = await doc.save();
-  const loading = pdfjs.getDocument({ data: bytes.slice(), verbosity: 0 });
-  try {
-    const rtf = text((await exportDocument(await loading.promise, bytes, 'rtf')).bytes);
-    const sections = rtf.split('\\sect\\sectd');
-    expect(sections).toHaveLength(3);
-    sections.forEach((section, i) => {
-      expect(section).toMatch(/\{\\header [^]*Confidential[^]*\\par\n\}/);
-      expect(section).toMatch(new RegExp(`\\{\\\\footer [^]*ACME00010${i + 1}[^]*\\\\par\\n\\}`));
-    });
-  } finally {
-    await loading.destroy();
-  }
-});
-
 it('keeps slanted (synthetic italic) text on its line, in italics', async () => {
   // Word and other writers slant a font that has no italic face with the text matrix.
   const doc = await PDFDocument.create();
@@ -1528,7 +1480,7 @@ it('lets go of each exported page’s decoded pictures once the page is read', a
   }
 });
 
-it('keeps the PDF’s web links as links in web pages, Word, rich text, Excel and PowerPoint', async () => {
+it('keeps the PDF’s web links as links in web pages, Word, Excel and PowerPoint', async () => {
   // Links were dropped: "example.com" came out as plain words that could not be followed.
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -1567,8 +1519,6 @@ it('keeps the PDF’s web links as links in web pages, Word, rich text, Excel an
     expect(rels).toContain(
       `Id="${id[1]}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/guide?a=1&amp;b=2" TargetMode="External"`,
     );
-    const rtf = new TextDecoder().decode((await exportDocument(pdf, bytes, 'rtf')).bytes);
-    expect(rtf).toMatch(/HYPERLINK "https:\/\/example\.com\/guide\?a=1&b=2".*example\.com/);
     // In a spreadsheet, the cell holding the link is the link.
     const book = await unzip((await exportDocument(pdf, bytes, 'xlsx')).bytes);
     const sheet = new TextDecoder().decode(book['xl/worksheets/sheet1.xml']);
