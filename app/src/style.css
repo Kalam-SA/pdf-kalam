@@ -1354,6 +1354,7 @@ puter-user-menu::part(apps-panel) {
 }
 .color-choices {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
