@@ -68,6 +68,39 @@ await page.getByText('Presupuesto de prueba, hoja 1').first().waitFor({ state: '
 if (shots) await page.waitForTimeout(1500), await page.screenshot({ path: `${shots}/editor.png` });
 step('a PDF given on the command line opens and renders');
 
+// A whole page, with nothing to scroll; the wheel turns pages, and the rail changes the view.
+const view = () =>
+  page.evaluate(() => {
+    const area = document.querySelector('.workspace');
+    return {
+      page: Number(document.querySelector('.page-navigation input').value),
+      scrolls: area.scrollHeight > area.clientHeight + 1,
+      on: [...document.querySelectorAll('.view-btn[aria-pressed="true"]')].map((b) => b.title).join(),
+    };
+  });
+const viewIs = async (expected) => {
+  for (let i = 0; i < 50 && JSON.stringify(await view()) !== JSON.stringify(expected); i++) await page.waitForTimeout(100);
+  assert.deepEqual(await view(), expected);
+};
+await viewIs({ page: 1, scrolls: false, on: 'Single page,Fit page' });
+await page.mouse.move(700, 450);
+for (const [turn, at] of [[100, 2], [100, 3], [100, 3], [-100, 2], [-100, 1], [-100, 1]]) {
+  await page.waitForTimeout(250);
+  await page.mouse.wheel(0, turn);
+  await viewIs({ page: at, scrolls: false, on: 'Single page,Fit page' });
+}
+const press = (name) => page.locator('.view-controls').getByRole('button', { name, exact: true }).click();
+await press('Fit width');
+await viewIs({ page: 1, scrolls: true, on: 'Single page,Fit width' });
+await press('Two-page');
+await viewIs({ page: 1, scrolls: false, on: 'Two-page,Fit width' });
+await press('Fit page');
+await press('Scrolling');
+await viewIs({ page: 1, scrolls: true, on: 'Scrolling,Fit page' });
+await press('Single page');
+await viewIs({ page: 1, scrolls: false, on: 'Single page,Fit page' });
+step('a whole page without scrolling, turned with the wheel, and the view buttons');
+
 const before = fs.readFileSync(file);
 await page.keyboard.press('Control+Shift+D');
 const confirmDelete = page.locator('dialog[open] button.danger, dialog[open] button.primary');

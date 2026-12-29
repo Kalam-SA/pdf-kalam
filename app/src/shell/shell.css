@@ -335,6 +335,20 @@
   top: -3px;
   right: -5px;
 }
+.right-rail .view-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--chrome-line);
+}
+.right-rail .view-btn {
+  width: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 7px;
+}
 .right-rail > .icon-btn {
   margin-top: auto;
   width: 34px;

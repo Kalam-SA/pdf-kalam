@@ -385,6 +385,16 @@ export const GLASS_ICONS = {
   convert: PDF.convert,
 };
 
+/* ---- PDF Kalam's own: how the pages are shown (the rail on the right) ---- */
+Object.assign(GLASS_ICONS, {
+  'view-single': r(5, 3, 10, 14, 'o thick', 1.2),
+  'view-two': r(2.5, 4, 7, 12, 'o thick', 1.2) + r(10.5, 4, 7, 12, 'o thick', 1.2),
+  'view-scroll': p('M5 2v5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2M5 18v-5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v5', 'o thick'),
+  'view-page': p('M3 7V4a1 1 0 0 1 1-1h3M13 3h3a1 1 0 0 1 1 1v3M17 13v3a1 1 0 0 1-1 1h-3M7 17H4a1 1 0 0 1-1-1v-3', 'o thick') + r(7, 6.5, 6, 7, 'o thick', 0.6),
+  'view-width': p('M2.5 3.5v13M17.5 3.5v13M5 10h10M7.5 7.5L5 10l2.5 2.5M12.5 7.5L15 10l-2.5 2.5', 'o thick'),
+  'view-rotate': p('M16.5 10a6.5 6.5 0 1 1-2-4.7L16.5 7M16.5 3v4h-4', 'o thick'),
+});
+
 export const hasGlassIcon = (name) => Object.hasOwn(GLASS_ICONS, name);
 
 /** The icon as markup, as the Spreadsheet's officeIcon() returns it; null when there is no drawing. */

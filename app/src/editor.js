@@ -702,8 +702,46 @@ export function createEditor({
       ? String(end)
       : (pendingZoom?.mode ?? scaleMode);
   }
+  /** How the pages are shown, in the rail under the panels: one or two at a time or scrolling,
+   *  and fitted whole or to the width. The View menu has the same choices, and more. */
+  const viewButton = (label, glyph, onClick, attrs) =>
+    iconButton(label, icon(glyph, 18), safe(onClick), { class: 'icon-btn view-btn', ...attrs });
+  const viewButtons = [
+    [
+      viewButton('Single page', 'view-single', () => setPageDisplay('single')),
+      () => ['single'].includes(pageDisplay()),
+    ],
+    [
+      viewButton('Two-page', 'view-two', () => setPageDisplay('two')),
+      () => ['two', 'two-continuous'].includes(pageDisplay()),
+    ],
+    [
+      viewButton('Scrolling', 'view-scroll', () => setPageDisplay('continuous')),
+      () => ['continuous', 'two-continuous'].includes(pageDisplay()),
+    ],
+    [viewButton('Fit page', 'view-page', () => setZoom('page')), () => scaleMode === 'page'],
+    [viewButton('Fit width', 'view-width', () => setZoom('fit')), () => scaleMode === 'fit'],
+  ];
+  const rotateButton = viewButton(
+    'Rotate page clockwise',
+    'view-rotate',
+    () => {
+      if (!busy) return pageAction(() => mutate((doc) => rotatePage(doc, pageIndex), null, 'assemble'))();
+    },
+    { 'data-permission': 'assemble' },
+  );
+  const viewControls = el(
+    'div',
+    { class: 'view-controls', role: 'group', 'aria-label': 'Page display' },
+    ...viewButtons.map(([button]) => button),
+    rotateButton,
+  );
+  function syncViewButtons() {
+    for (const [button, on] of viewButtons) button.setAttribute('aria-pressed', String(on()));
+  }
   /** Show the current scale mode in the menu, adding an entry for an unlisted zoom. */
   function syncZoomSelect() {
+    syncViewButtons();
     const listed = [...zoomSelect.options].some(
       (option) => !option.dataset.custom && option.value === scaleMode,
     );
@@ -2757,7 +2795,7 @@ export function createEditor({
         ),
       ),
       // The rail comes first in the keyboard order, so a tab leads straight into its panel.
-      el('nav', { class: 'right-rail', 'aria-label': 'Panels' }, sidebarTabs, pagesButton),
+      el('nav', { class: 'right-rail', 'aria-label': 'Panels' }, sidebarTabs, viewControls, pagesButton),
       sidebar,
       accessibleText,
     ),
@@ -3877,6 +3915,7 @@ export function createEditor({
     const choice = PAGE_DISPLAYS[display] || PAGE_DISPLAYS.continuous;
     stack.setTwoUp(choice.twoUp);
     stack.setContinuous(choice.continuous);
+    syncViewButtons();
     if (remember)
       try {
         if (display === PAGE_DISPLAY_DEFAULT) localStorage.removeItem(PAGE_DISPLAY_KEY);

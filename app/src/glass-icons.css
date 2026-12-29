@@ -88,6 +88,7 @@ svg.command-line-icon {
 .appbar .icon-btn,
 .editor .quick-tools .tool-btn,
 .right-rail .sidebar-tab,
+.right-rail .view-btn,
 .right-rail > .icon-btn,
 .organize-toolbar .icon-btn {
   transition: background-color 0.12s, box-shadow 0.12s;
@@ -96,6 +97,7 @@ svg.command-line-icon {
   .appbar .icon-btn:hover:is(:not(:disabled), .busy-enabled),
   .editor .quick-tools .tool-btn:hover:is(:not(:disabled), .busy-enabled),
   .right-rail .sidebar-tab:hover,
+  .right-rail .view-btn:hover:is(:not(:disabled), .busy-enabled),
   .right-rail > .icon-btn:hover:is(:not(:disabled), .busy-enabled),
   .organize-toolbar .icon-btn:hover:is(:not(:disabled), .busy-enabled) {
     background: var(--cmd-glass);
@@ -105,6 +107,7 @@ svg.command-line-icon {
 .appbar .icon-btn:active:is(:not(:disabled), .busy-enabled),
 .editor .quick-tools .tool-btn:active:is(:not(:disabled), .busy-enabled),
 .right-rail .sidebar-tab:active,
+.right-rail .view-btn:active:is(:not(:disabled), .busy-enabled),
 .right-rail > .icon-btn:active:is(:not(:disabled), .busy-enabled),
 .organize-toolbar .icon-btn:active:is(:not(:disabled), .busy-enabled) {
   background: var(--cmd-glass-pressed);
@@ -114,6 +117,8 @@ svg.command-line-icon {
    swallow a coloured icon. */
 .editor .quick-tools .tool-btn[aria-pressed='true'],
 .editor .quick-tools .tool-btn[aria-pressed='true']:hover:is(:not(:disabled), .busy-enabled),
+.right-rail .view-btn[aria-pressed='true'],
+.right-rail .view-btn[aria-pressed='true']:hover:is(:not(:disabled), .busy-enabled),
 .editor:not(.hide-pages) .right-rail .sidebar-tab[aria-selected='true'],
 .editor:not(.hide-pages) .right-rail .sidebar-tab[aria-selected='true']:hover {
   background: var(--cmd-glass-pressed);
@@ -140,6 +145,7 @@ svg.command-line-icon {
   .appbar .icon-btn {
     box-shadow: none;
   }
+  .right-rail .view-btn[aria-pressed='true'],
   .editor:not(.hide-pages) .right-rail .sidebar-tab[aria-selected='true'] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
