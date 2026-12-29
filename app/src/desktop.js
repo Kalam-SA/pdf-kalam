@@ -8,6 +8,8 @@ import { language } from './i18n/index.js';
 
 const { desktop } = globalThis;
 document.documentElement.lang = language;
+// The window has no title bar of its own: the page draws it (shell/title-bar.css).
+document.documentElement.classList.toggle('desktop', Boolean(desktop));
 
 /** The code the editor already passes over quietly: the person closed a dialog, nothing failed. */
 function cancelled() {

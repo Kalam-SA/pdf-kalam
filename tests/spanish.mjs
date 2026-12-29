@@ -193,7 +193,7 @@ await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0].close());
 await app.waitForEvent('close').catch(() => {});
 app = await launch([], { PDF_KALAM_SPLASH: '0' });
 page = await mainPage(app);
-await page.waitForFunction(() => document.title.includes('Untitled'));
+await page.getByRole('heading', { name: 'Recent PDFs' }).waitFor();
 step('the language is remembered');
 await page.evaluate(() => globalThis.desktop.setLanguage('es'));
 await page.reload();

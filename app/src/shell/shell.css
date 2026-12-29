@@ -18,9 +18,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --chrome: #1d1d1d;
-    --chrome-line: #3a3a3a;
-    --doc-bg: #2f2f2f;
+    --chrome: #4a4b4c;
+    --chrome-line: #646567;
+    --doc-bg: #363738;
     --rail-active: #e8e8e8;
     --rail-active-ink: #111;
     --float-shadow: 0 1px 4px #0008, 0 0 0 1px #ffffff1c;
@@ -28,9 +28,9 @@
   }
 }
 :root[data-theme='dark'] {
-  --chrome: #1d1d1d;
-  --chrome-line: #3a3a3a;
-  --doc-bg: #2f2f2f;
+  --chrome: #4a4b4c;
+  --chrome-line: #646567;
+  --doc-bg: #363738;
   --rail-active: #e8e8e8;
   --rail-active-ink: #111;
   --float-shadow: 0 1px 4px #0008, 0 0 0 1px #ffffff1c;
@@ -334,6 +334,20 @@
 .right-rail .tab-count {
   top: -3px;
   right: -5px;
+}
+.right-rail .view-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--chrome-line);
+}
+.right-rail .view-btn {
+  width: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 7px;
 }
 .right-rail > .icon-btn {
   margin-top: auto;
