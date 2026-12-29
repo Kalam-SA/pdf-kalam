@@ -1,6 +1,6 @@
 import { cjkWeight, hasCjkText, textFontFile } from './core/document.js';
 import { CjkFace, cjkRegions } from './core/cjk-fonts.js';
-import { fallbackFace, fallbackVariant, originalGlyphs } from './core/text-edit.js';
+import { fallbackFace, fallbackVariant, originalGlyphs, spells } from './core/text-edit.js';
 import { faceWrites, installedFace, loadFace, setInstalledFonts } from './core/installed-fonts.js';
 
 /** The family a draft of CJK text is previewed in: the face its regions will be embedded with. */
@@ -84,8 +84,7 @@ export function ensureInstalledFace(face) {
  * source subset cannot spell the draft. Mirrors the choice that saving makes.
  */
 export function installedDraftFace(run, text, choice) {
-  if (!choice && (!run || text.split('\n').every((line) => originalGlyphs(run.map, line))))
-    return null;
+  if (!choice && spells(run, text)) return null;
   const face = installedFace(run, choice);
   if (!face || face.failed) return null;
   if (!choice?.family && face.covers && !faceWrites(face, text)) return null;

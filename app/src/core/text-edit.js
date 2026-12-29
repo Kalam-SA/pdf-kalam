@@ -1260,13 +1260,10 @@ export async function embedChoice(doc, run, choice, text, context = text) {
     ? embedInstalledFont(doc, face)
     : embedFont(doc, choice?.variant || fallbackVariant(run), text, context);
 }
-/**
- * The Noto Sans face (a textVariant) prepareText sets `text` in because the run's own font
- * cannot spell it, or null when it keeps that font or the standard face matching it.
- */
-export function fallbackFace(run, text) {
+/** Whether the run's own font has the glyphs for `text`. */
+export function spells(run, text) {
   const map = run?.map;
-  if (!map) return null;
+  if (!map) return true;
   // Most drafts are spelled one character per glyph: check that before matching ligatures.
   let plain = true;
   for (const char of text)
@@ -1274,7 +1271,14 @@ export function fallbackFace(run, text) {
       plain = false;
       break;
     }
-  if (plain || text.split('\n').every((line) => originalGlyphs(map, line))) return null;
+  return plain || text.split('\n').every((line) => originalGlyphs(map, line));
+}
+/**
+ * The Noto Sans face (a textVariant) prepareText sets `text` in because the run's own font
+ * cannot spell it, or null when it keeps that font or the standard face matching it.
+ */
+export function fallbackFace(run, text) {
+  if (spells(run, text)) return null;
   return standardFont(run.fontName || '') ? null : fallbackVariant(run);
 }
 /**
