@@ -1,7 +1,7 @@
 // The windows and their tabs. Each tab is a page of its own (its own editor, undo history, and
 // process), and a window shows one of them at a time. The pages draw the tabs themselves, in
 // their title bar, from the list sent here ('tabs'); see app/src/tabs.js.
-const { app, BaseWindow, Menu, WebContentsView, dialog } = require('electron');
+const { app, BaseWindow, Menu, WebContentsView, dialog, screen } = require('electron');
 const path = require('node:path');
 const { describe, keyOf } = require('./files.cjs');
 const { t } = require('./messages.cjs');
@@ -34,11 +34,14 @@ class Tabs {
       backgroundColor: '#f6f3ef',
       icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
     });
-    const window = { win, tabs: [], active: null, closing: false };
+    // The program starts filling the screen; a tab moved to a window of its own does not.
+    const window = { win, tabs: [], active: null, closing: false, maximize: !near };
     this.windows.add(window);
     this.lastWindow = window;
     const fit = () => {
-      const { width, height } = win.getContentBounds();
+      // Until it is shown, a page lays itself out for the size the window is about to take.
+      const { width, height } =
+        window.maximize && !win.isVisible() ? screen.getPrimaryDisplay().workArea : win.getContentBounds();
       for (const tab of window.tabs) tab.view.setBounds({ x: 0, y: 0, width, height });
     };
     window.fit = fit;
@@ -64,7 +67,10 @@ class Tabs {
   show(window) {
     this.shown();
     if (window.win.isDestroyed()) return;
-    if (!window.win.isVisible()) window.win.show();
+    if (window.win.isVisible()) return;
+    if (window.maximize) window.win.maximize();
+    window.win.show();
+    window.fit();
   }
   bringForward(window) {
     if (window.win.isMinimized()) window.win.restore();
@@ -73,8 +79,8 @@ class Tabs {
 
   /* ---------- Tabs ---------- */
   /**
-   * `task` is what the page opens once it is ready: { paths } or { document: { name, bytes,
-   * unsaved } }; without one it starts with an empty PDF.
+   * `task` is what the page opens once it is ready: { paths }, { document: { name, bytes,
+   * unsaved } }, or { blank: true } for an empty PDF; without one it stays on the start screen.
    */
   createTab(window, task = null, { activate = true } = {}) {
     const view = new WebContentsView({
@@ -97,7 +103,7 @@ class Tabs {
       guarded: false,
       cleared: false,
       waiting: true, // to be shown: a new tab takes over once it has something to show
-      info: { name: this.nameOf(task), path: task?.paths?.[0] || null, unsaved: false, blank: !task, home: false },
+      info: { name: this.nameOf(task), path: task?.paths?.[0] || null, unsaved: false, blank: Boolean(task?.blank), home: !task },
     };
     this.byContents.set(tab.id, tab);
     window.tabs.push(tab);
@@ -113,8 +119,9 @@ class Tabs {
     return tab;
   }
   nameOf(task) {
-    if (task?.document) return task.document.name;
-    return task?.paths ? path.basename(task.paths[0]) : t('Untitled.pdf');
+    if (!task) return this.name;
+    if (task.document) return task.document.name;
+    return task.paths ? path.basename(task.paths[0]) : t('Untitled.pdf');
   }
   listen(tab) {
     const contents = tab.view.webContents;
@@ -203,7 +210,7 @@ class Tabs {
       blank: Boolean(blank),
       home: Boolean(home),
     };
-    // Until its file is open a page has an empty PDF, or what it had before: neither counts.
+    // Until its file is open a page has the start screen, or what it had before: neither counts.
     if (tab.task || (tab.opening && (info.blank || info.home))) return void (tab.meanwhile = info);
     tab.opening = false;
     tab.info = info;
@@ -232,11 +239,12 @@ class Tabs {
     tab.meanwhile = null;
     try {
       const contents = tab.view.webContents;
-      if (task.document) contents.send('open-document', task.document);
+      if (task.blank) contents.send('new-document');
+      else if (task.document) contents.send('open-document', task.document);
       else contents.send('open-items', await this.files.grant(task.paths));
     } catch (error) {
       tab.opening = false;
-      tab.info = { ...tab.info, name: t('Untitled.pdf'), path: null, blank: true };
+      tab.info = { ...tab.info, name: this.name, path: null, blank: false, home: true };
       this.reveal(tab);
       this.changed(tab.window);
       dialog.showErrorBox(this.name, `${path.basename(task.paths[0])}: ${describe(error).message}`);
@@ -285,7 +293,7 @@ class Tabs {
     const window = this.lastWindow || this.createWindow();
     let shown = window;
     if (paths.length) shown = this.open(paths, window);
-    else if (!window.active?.info.blank) this.createTab(window);
+    else if (!window.active?.info.home) this.createTab(window);
     if (shown.active) this.bringForward(shown);
   }
 
@@ -391,7 +399,7 @@ class Tabs {
       if (!file && !blank && !home && tab !== except) continue; // It exists nowhere else.
       tab.ready = false;
       tab.guarded = false;
-      tab.task = file ? { paths: [file] } : null;
+      tab.task = file ? { paths: [file] } : blank ? { blank: true } : null;
       if (tab !== except) tab.view.webContents.reload(); // That one does so itself.
     }
   }

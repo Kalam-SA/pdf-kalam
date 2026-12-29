@@ -38,7 +38,8 @@ contextBridge.exposeInMainWorld('desktop', {
   openDocument: call('open-document'),
   tabState: (info) => ipcRenderer.send('tab-state', info),
   tabSettled: (done) => ipcRenderer.send('tab-settled', done),
-  newTab: () => ipcRenderer.send('tab-new'),
+  /** On the start screen, or with an empty PDF. */
+  newTab: (blank = false) => ipcRenderer.send('tab-new', blank),
   showTab: () => ipcRenderer.send('tab-show'),
   activateTab: (id) => ipcRenderer.send('tab-activate', id),
   closeTab: (id) => ipcRenderer.send('tab-close', id),
@@ -46,6 +47,7 @@ contextBridge.exposeInMainWorld('desktop', {
   onTabs: (handler) => ipcRenderer.on('tabs', (_event, state) => handler(state)),
   onRecent: (handler) => ipcRenderer.on('recent', (_event, items) => handler(items)),
   onGoHome: (handler) => ipcRenderer.on('go-home', () => handler()),
+  onNewDocument: (handler) => ipcRenderer.on('new-document', () => handler()),
   onOpenDocument: (handler) =>
     ipcRenderer.on('open-document', (_event, document) => handler(document)),
   // Only real File objects from a drop have a path, so the page cannot name one of its own.

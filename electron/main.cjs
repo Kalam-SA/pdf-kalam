@@ -200,7 +200,7 @@ const onSibling = (channel, handler) =>
   });
 onTab('tab-state', (tab, info) => tabs.update(tab, info));
 onTab('tab-settled', (tab, done) => tabs.settled(tab, Boolean(done)));
-onTab('tab-new', (tab) => tabs.createTab(tab.window));
+onTab('tab-new', (tab, blank) => tabs.createTab(tab.window, blank ? { blank: true } : null));
 onTab('tab-show', (tab) => tabs.activate(tab));
 onSibling('tab-activate', (tab) => tabs.activate(tab));
 onSibling('tab-close', (tab) => tabs.requestClose(tab));

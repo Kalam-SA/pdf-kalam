@@ -134,10 +134,9 @@ step('closing with unsaved changes asks, saves, and closes');
 
 assert.deepEqual(problems, [], 'no errors in the page');
 
-// Second run, without a file: blank PDF, recent files, OCR of a picture, the network.
+// Second run, without a file: the start screen, recent files, OCR of a picture, the network.
 ({ app, page, problems } = await launch());
-await title(page, 'Untitled.pdf');
-await page.evaluate(() => (location.hash = '#library'));
+await page.waitForFunction(() => document.title === 'PDF Kalam');
 await page.getByRole('button', { name: 'Presupuesto ñ 2026.pdf', exact: true }).waitFor();
 if (shots) await page.screenshot({ path: `${shots}/home.png` });
 const text = await page.evaluate(() => document.body.innerText);
