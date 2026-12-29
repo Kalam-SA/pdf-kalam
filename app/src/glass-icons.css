@@ -1,47 +1,31 @@
-/* The PDF editor's command icons (src/lib/glass-icons.js), all in Grupo Kalam's orange. The
-   drawings are the original ones; only their colours change here. Lines and solid shapes take
-   --ico-mono, soft fills a tint of it, and paper and signs the colour of the bar the icon sits on
-   (--ico-knock), so an icon has a single hue in both themes and on any background. */
+/* The PDF editor's command icons (src/lib/glass-icons.js), all in Grupo Kalam's orange: line
+   drawings of a single weight, whose only solid marks are dots. */
 :root {
   --ico-mono: #e86725;
-  --ico-knock: var(--surface, #ffffff);
 }
 
 svg.ico {
-  --ico-soft: color-mix(in srgb, var(--ico-mono) 28%, var(--ico-knock));
   color: var(--ico-mono);
   flex: none;
   overflow: visible;
+  fill: none;
+  stroke: var(--ico-mono);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+svg.ico .dot {
+  fill: var(--ico-mono);
+  stroke: none;
+}
+svg.ico .bold {
+  stroke-width: 2.2;
 }
 button:disabled svg.ico,
 [aria-disabled="true"] svg.ico { opacity: 0.4; }
-svg.ico * { stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-svg.ico .thick { stroke-width: 1.3; }
-svg.ico .grip { stroke-width: 1.9; }
-svg.ico .dash { stroke-dasharray: 1.5 1.5; stroke-linecap: butt; }
-svg.ico .ln { opacity: 0.5; }
-/* Outlines, and paper with its outline. */
-svg.ico :is(.o, .b, .g, .r, .n, .p, .y) { fill: none; stroke: var(--ico-mono); }
-svg.ico .y { stroke-width: 2.5; }
-svg.ico .of { fill: var(--ico-knock); stroke: var(--ico-mono); }
-/* Solid shapes and lettering. */
-svg.ico :is(.s, .tx, .txb, .txb2, .bs, .gs, .rs, .ns, .ps, .ys, .ink) { fill: var(--ico-mono); stroke: none; }
-svg.ico .inkf { fill: var(--ico-mono); stroke: var(--ico-mono); }
-/* Soft fills, with and without an outline. */
-svg.ico :is(.bf, .gf, .rf, .nf, .pf, .yf) { fill: var(--ico-soft); stroke: var(--ico-mono); }
-svg.ico :is(.bw, .gw, .rw, .nw, .pw) { fill: var(--ico-soft); stroke: none; }
-/* What is cut out of a solid shape: the ring round a badge, its sign, lettering on a tile. */
-svg.ico :is(.knock, .txw) { fill: var(--ico-knock); stroke: none; }
-svg.ico :is(.w, .wh) { fill: none; stroke: var(--ico-knock); }
-svg.ico .glint { display: none; }
-/* A solid layer over another keeps its edge. */
-svg.ico .glassy:is(.bs, .gs) { stroke: var(--ico-knock); }
-/* Framed shapes take a slightly finer line than outlines and signs. */
-svg.ico :is(.of, .bf, .gf, .rf, .yf, .nf, .pf) { stroke-width: 1; }
 /* On a button filled with the accent, the icon takes the colour of the button's text. */
 .btn.primary {
   --ico-mono: var(--accent-ink);
-  --ico-knock: var(--accent);
 }
 /* Commands drawn with a line icon (Home, Search, Settings…) match the rest. */
 svg.command-line-icon {
@@ -49,15 +33,6 @@ svg.command-line-icon {
 }
 
 /* ---- PDF ---- */
-/* The badges' knock ring takes the colour of the bar the icon sits on. */
-.editor-topbar,
-.tools-pane {
-  --ico-knock: var(--chrome);
-}
-.menu {
-  --ico-knock: var(--surface);
-}
-
 /* Glass command buttons, as the Spreadsheet's ribbon: hover and pressed states are frosted pills,
    lit along the top edge, that the icons sit in. The values match its chrome.css. Box shadows only,
    so no bar changes size. */
