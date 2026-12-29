@@ -41,8 +41,10 @@ export async function destinationTarget(pdf, dest) {
 const MAX_ITEMS = 2000;
 /** How many levels of an outline may start unfolded. */
 const MAX_OPEN_DEPTH = 8;
-export function createOutlinePanel({ onNavigate, onMenu }) {
+export function createOutlinePanel({ onNavigate, onMenu, onRename }) {
   const root = el('div', { class: 'outline' });
+  const empty = () =>
+    el('p', { class: 'outline-note muted' }, 'This PDF has no bookmarks yet. Add one for the page on view.');
   let entries = [], // { button, page, depth, group, parent }
     generation = 0,
     snapshot = null,
@@ -173,6 +175,25 @@ export function createOutlinePanel({ onNavigate, onMenu }) {
           label.title = `${title} (web link, not followed)`;
         nextEntries.push(entry);
         const row = el('li', { role: 'none', class: 'outline-row' }, label);
+        // PDF Kalam: the same menu in sight, for those who do not try the right button.
+        if (onMenu)
+          row.append(
+            el(
+              'button',
+              {
+                type: 'button',
+                class: 'outline-more',
+                'aria-label': `Options for ${title}`,
+                title: 'Rename or remove',
+                tabindex: -1,
+                onclick: (e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  onMenu(entry, { clientX: box.left, clientY: box.bottom });
+                },
+              },
+              icon('EllipsisVertical', 14),
+            ),
+          );
         if (item.items?.length) {
           entry.group = makeGroup(depth + 1);
           stack.push({
@@ -222,7 +243,7 @@ export function createOutlinePanel({ onNavigate, onMenu }) {
       return rootGroup;
     };
     const content = document.createDocumentFragment();
-    if (items?.length) content.append(build(items));
+    content.append(items?.length ? build(items) : empty());
     // A longer outline is cut to the first MAX_ITEMS; saying so beats ending without a word.
     if (flat.length > MAX_ITEMS)
       content.append(
@@ -290,7 +311,8 @@ export function createOutlinePanel({ onNavigate, onMenu }) {
     } else if (e.key === 'ArrowLeft') {
       if (entry.group && !entry.group.hidden) setExpanded(entry, false);
       else focus(entry.parent);
-    } else if (e.key === 'F10' && e.shiftKey && onMenu) {
+    } else if (e.key === 'F2' && onRename) onRename(entry);
+    else if (e.key === 'F10' && e.shiftKey && onMenu) {
       // The keyboard's way to the bookmark's menu: macOS browsers send no context menu event
       // for Shift+F10, and Mac keyboards have no menu key.
       const box = entry.button.getBoundingClientRect();

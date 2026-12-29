@@ -841,8 +841,16 @@ export function createEditor({
     role: 'tabpanel',
     'aria-labelledby': 'sidebar-tab-pages',
   });
-  // The outline (bookmarks) shares the panel with the pages when the PDF has one.
+  // The outline (bookmarks) shares the panel with the pages.
+  const renameBookmarkDialog = (entry) =>
+    pageDialog(async () => {
+      requireAccess('assemble');
+      const title = await promptText('Rename bookmark', 'Bookmark name', entry.title);
+      if (title == null || destroyed) return;
+      await mutate((doc) => renameBookmark(doc, entry.path, title), 'Bookmark renamed.', 'assemble');
+    })();
   const outline = createOutlinePanel({
+    onRename: (entry) => renameBookmarkDialog(entry),
     onNavigate: (index, target) => {
       if (window.matchMedia('(max-width: 760px)').matches) hideSidebar();
       showDestination(target || { page: index, left: null, top: null });
@@ -859,15 +867,7 @@ export function createEditor({
             label: 'Rename bookmark…',
             icon: 'Pencil',
             disabled: busy,
-            onSelect: pageDialog(async () => {
-              const title = await promptText('Rename bookmark', 'Bookmark name', entry.title);
-              if (title == null || destroyed) return;
-              await mutate(
-                (doc) => renameBookmark(doc, entry.path, title),
-                'Bookmark renamed.',
-                'assemble',
-              );
-            }),
+            onSelect: () => renameBookmarkDialog(entry),
           },
           {
             permission: 'assemble',
@@ -881,10 +881,20 @@ export function createEditor({
         ],
       }),
   });
-  outline.el.id = 'sidebar-panel-outline';
-  outline.el.setAttribute('role', 'tabpanel');
-  outline.el.setAttribute('aria-labelledby', 'sidebar-tab-outline');
-  outline.el.hidden = true;
+  const outlinePanel = el(
+    'div',
+    {
+      class: 'outline-panel',
+      id: 'sidebar-panel-outline',
+      role: 'tabpanel',
+      'aria-labelledby': 'sidebar-tab-outline',
+      hidden: true,
+    },
+    button('Add bookmark', 'Bookmark', () => bookmarkDialog(pageIndex)(), 'btn outline-add', {
+      'data-permission': 'assemble',
+    }),
+    outline.el,
+  );
   // Every note and markup in the PDF, listed by page; choosing one opens or selects it.
   let revealComment = null;
   const comments = createCommentsPanel({
@@ -1274,7 +1284,7 @@ export function createEditor({
   function showSidebarTab(id) {
     sidebarTab = id;
     thumbnails.hidden = id !== 'pages';
-    outline.el.hidden = id !== 'outline';
+    outlinePanel.hidden = id !== 'outline';
     comments.el.hidden = id !== 'comments';
     attachments.el.hidden = id !== 'attachments';
     layers.el.hidden = id !== 'layers';
@@ -1375,7 +1385,7 @@ export function createEditor({
     { id: 'page-sidebar', class: 'page-sidebar', 'aria-label': 'Pages panel' },
     el('div', { class: 'sidebar-head' }, sidebarTitle, sidebarClose),
     thumbnails,
-    outline.el,
+    outlinePanel,
     comments.el,
     attachments.el,
     layers.el,
@@ -3185,15 +3195,11 @@ export function createEditor({
       const isCurrent = () => !destroyed && pdf === next;
       outline.load(next, { isCurrent }).then((hasOutline) => {
         if (destroyed || pdf !== next) return;
-        sidebarTabs.querySelector('[data-tab="outline"]').hidden = !hasOutline;
-        if (!hasOutline && sidebarTab === 'outline') {
-          // The last bookmark removed takes the tab and the focus with it; the keyboard goes
-          // on from the Pages tab that takes its place rather than from the top of the app.
-          const lost = !document.activeElement || document.activeElement === document.body;
-          showSidebarTab('pages');
-          if (lost && !editorRoot.classList.contains('hide-pages'))
-            sidebarTabs.querySelector('[data-tab="pages"]').focus({ preventScroll: true });
-        }
+        // PDF Kalam: the panel stays without bookmarks, since they are added from it. The last
+        // one removed took the focus with it; the keyboard goes on from the panel's tab.
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (!hasOutline && lost && sidebarTab === 'outline' && !editorRoot.classList.contains('hide-pages'))
+          sidebarTabs.querySelector('[data-tab="outline"]').focus({ preventScroll: true });
         if (hasOutline) outline.setCurrent(pageIndex);
       });
       loadAttachments(next);
@@ -9628,7 +9634,6 @@ export function createEditor({
       {
         label: 'Outline panel',
         checked: !editorRoot.classList.contains('hide-pages') && sidebarTab === 'outline',
-        disabled: !outline.hasItems,
         onSelect: safe(async () => {
           const shown = !editorRoot.classList.contains('hide-pages');
           if (shown && sidebarTab === 'outline') return toggleSidebar(false);
@@ -9742,27 +9747,7 @@ export function createEditor({
         label: 'Add bookmark for this page…',
         icon: 'Bookmark',
         disabled: busy,
-        onSelect: pageDialog(async () => {
-          const title = await promptText('Add bookmark', 'Bookmark name', `Page ${index + 1}`);
-          if (title == null || destroyed) return;
-          let added = false;
-          await mutate(
-            (doc) => {
-              addBookmark(doc, { title, pageIndex: index });
-              added = true;
-            },
-            'Bookmark added. Find it in the Outline tab.',
-            'assemble',
-          );
-          if (!added || destroyed || editorRoot.classList.contains('hide-pages')) return;
-          // The thumbnail whose menu added the bookmark goes with its panel; the Outline tab,
-          // there now that the PDF has a bookmark, takes the focus instead of the page body.
-          const fromThumbnail = thumbnails.contains(document.activeElement);
-          showSidebarTab('outline');
-          const tab = sidebarTabs.querySelector('[data-tab="outline"]');
-          tab.hidden = false;
-          if (fromThumbnail) tab.focus({ preventScroll: true });
-        }),
+        onSelect: bookmarkDialog(index),
       },
       { separator: true },
       {
@@ -9782,6 +9767,30 @@ export function createEditor({
         icon: 'Expand',
         disabled: busy,
         onSelect: pageAction(async () => {
+  /** Asks for a name, and adds a bookmark to the page at `index`. */
+  function bookmarkDialog(index) {
+    return pageDialog(async () => {
+      requireAccess('assemble');
+      const title = await promptText('Add bookmark', 'Bookmark name', `Page ${index + 1}`);
+      if (title == null || destroyed) return;
+      let added = false;
+      await mutate(
+        (doc) => {
+          addBookmark(doc, { title, pageIndex: index });
+          added = true;
+        },
+        'Bookmark added. Find it in the Outline tab.',
+        'assemble',
+      );
+      if (!added || destroyed || editorRoot.classList.contains('hide-pages')) return;
+      // The thumbnail whose menu added the bookmark goes with its panel; the Outline tab
+      // takes the focus instead of the page body.
+      const fromThumbnail = thumbnails.contains(document.activeElement);
+      showSidebarTab('outline');
+      if (fromThumbnail)
+        sidebarTabs.querySelector('[data-tab="outline"]').focus({ preventScroll: true });
+    });
+  }
           // Stays null when the edit was declined (a signed PDF asks first).
           let changed = null;
           await mutate(
