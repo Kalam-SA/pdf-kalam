@@ -1688,7 +1688,7 @@ export function createEditor({
       mutate((doc) => rotatePages(doc, indices, delta), null, 'assemble'),
     ),
     remove: safe((indices) => deletePages(indices)),
-    extract: safe((indices) => extractToDownload(indices)),
+    extract: safe((indices) => extractDialog(indices)),
     duplicate: safe((indices) =>
       mutate(
         async (doc) => {
@@ -9279,7 +9279,7 @@ export function createEditor({
         label: 'Extract pages',
         group: 'Create & Edit',
         permission: 'copy',
-        run: () => pageDialog(extractDialog)(),
+        run: () => pageDialog(() => extractDialog())(),
       },
       {
         id: 'insert-pages',
@@ -9787,6 +9787,30 @@ export function createEditor({
     if (index === pageIndex) pageIndex = index + 1;
     else if (index < pageIndex) pageIndex += count;
   }
+  /** Asks for a name, and adds a bookmark to the page at `index`. */
+  function bookmarkDialog(index) {
+    return pageDialog(async () => {
+      requireAccess('assemble');
+      const title = await promptText('Add bookmark', 'Bookmark name', `Page ${index + 1}`);
+      if (title == null || destroyed) return;
+      let added = false;
+      await mutate(
+        (doc) => {
+          addBookmark(doc, { title, pageIndex: index });
+          added = true;
+        },
+        'Bookmark added. Find it in the Outline tab.',
+        'assemble',
+      );
+      if (!added || destroyed || editorRoot.classList.contains('hide-pages')) return;
+      // The thumbnail whose menu added the bookmark goes with its panel; the Outline tab
+      // takes the focus instead of the page body.
+      const fromThumbnail = thumbnails.contains(document.activeElement);
+      showSidebarTab('outline');
+      if (fromThumbnail)
+        sidebarTabs.querySelector('[data-tab="outline"]').focus({ preventScroll: true });
+    });
+  }
   function pageItems(index = pageIndex) {
     const count = pdf?.numPages || 1;
     return [
@@ -9866,30 +9890,6 @@ export function createEditor({
         icon: 'Expand',
         disabled: busy,
         onSelect: pageAction(async () => {
-  /** Asks for a name, and adds a bookmark to the page at `index`. */
-  function bookmarkDialog(index) {
-    return pageDialog(async () => {
-      requireAccess('assemble');
-      const title = await promptText('Add bookmark', 'Bookmark name', `Page ${index + 1}`);
-      if (title == null || destroyed) return;
-      let added = false;
-      await mutate(
-        (doc) => {
-          addBookmark(doc, { title, pageIndex: index });
-          added = true;
-        },
-        'Bookmark added. Find it in the Outline tab.',
-        'assemble',
-      );
-      if (!added || destroyed || editorRoot.classList.contains('hide-pages')) return;
-      // The thumbnail whose menu added the bookmark goes with its panel; the Outline tab
-      // takes the focus instead of the page body.
-      const fromThumbnail = thumbnails.contains(document.activeElement);
-      showSidebarTab('outline');
-      if (fromThumbnail)
-        sidebarTabs.querySelector('[data-tab="outline"]').focus({ preventScroll: true });
-    });
-  }
           // Stays null when the edit was declined (a signed PDF asks first).
           let changed = null;
           await mutate(
@@ -9952,23 +9952,14 @@ export function createEditor({
             label: 'Extract pages…',
             icon: 'FileOutput',
             disabled: busy,
-            onSelect: pageDialog(extractDialog),
+            onSelect: pageDialog(() => extractDialog()),
           }
         : {
             permission: 'copy',
-            label: 'Extract this page',
+            label: 'Extract this page…',
             icon: 'FileOutput',
             disabled: busy,
-            onSelect: pageAction(async () => {
-              if (destroyed) return;
-              const savedProtection = protection;
-              const extracted = await extractPages(session.bytes, [index]);
-              if (destroyed) return;
-              const bytes = await exportBytes(extracted, savedProtection);
-              if (destroyed) return;
-              await download(bytes, exportName(` page ${index + 1}`));
-              toast(`Page ${index + 1} saved as a new PDF.`);
-            }),
+            onSelect: pageDialog(() => extractDialog([index])),
           },
       {
         permission: 'copy',
@@ -10233,31 +10224,14 @@ export function createEditor({
       'assemble',
     );
   }
-  /** Download chosen pages as a new PDF. */
-  async function extractToDownload(indices) {
-    requireAccess('copy');
-    const list = [...new Set(indices)].sort((a, b) => a - b);
-    const savedProtection = protection;
-    const extracted = await extractPages(session.bytes, list);
-    if (destroyed) return;
-    const bytes = await exportBytes(extracted, savedProtection);
-    if (destroyed) return;
-    const { file, message } = extractedPages(list);
-    await download(bytes, file);
-    toast(message);
-  }
   /**
-   * The file name and message for downloaded pages: their numbers, or their count when the
-   * numbers of scattered pages would not fit a file name.
+   * The file name for extracted pages: their numbers, or their count when the numbers of
+   * scattered pages would not fit a file name.
    */
-  function extractedPages(indices) {
+  function extractedName(indices) {
     const label = formatPageRange(indices);
-    const suffix = indices.length === 1 ? ` page ${label}` : ` pages ${label}`;
-    const short = suffix.length <= 64;
-    return {
-      file: exportName(short ? suffix : ` ${indices.length} pages`),
-      message: `${short ? `${indices.length === 1 ? 'Page' : 'Pages'} ${label}` : `${indices.length} pages`} saved as a new PDF.`,
-    };
+    const suffix = t(indices.length === 1 ? 'page {0}' : 'pages {0}', label);
+    return exportName(` ${suffix.length <= 64 ? suffix : t('{0} pages', indices.length)}`);
   }
   async function deletePageAt(index) {
     requireAccess('assemble');
@@ -14597,15 +14571,44 @@ export function createEditor({
       if (!destroyed) updateStatus();
     }
   }
-  /** Save chosen pages as a new PDF on this device. */
-  function extractDialog() {
+  /**
+   * PDF Kalam: the chosen pages open in a tab of their own, to be saved or not, and stay in this
+   * PDF or leave it. `pages`: the ones already chosen, in a thumbnail's menu or the page grid.
+   */
+  function extractDialog(pages = null) {
     requireAccess('copy');
     if (!pdf) return;
-    const choices = pageChoices('extract-pages', pdf.numPages);
+    const count = pdf.numPages;
+    const choices = pageChoices('extract-pages', count);
+    if (pages?.length) {
+      const range = choices.list.querySelector('input[type="text"]');
+      range.value = formatPageRange([...new Set(pages)].sort((a, b) => a - b));
+      choices.list.querySelector('input[value="range"]').checked = true;
+    }
     const progress = el(
       'p',
       { class: 'muted', role: 'status', hidden: true },
       'Preparing your PDF…',
+    );
+    const canRemove = access().assemble && count > 1;
+    const original = (value, label, checked) =>
+      el(
+        'label',
+        { class: 'choice-row' },
+        el('input', {
+          type: 'radio',
+          name: 'extract-original',
+          value,
+          checked,
+          disabled: value === 'remove' && !canRemove,
+        }),
+        el('span', {}, label),
+      );
+    const after = el(
+      'div',
+      { class: 'choice-list', role: 'radiogroup', 'aria-label': 'In this PDF' },
+      original('keep', 'Keep the pages here too', true),
+      original('remove', 'Take the pages out of this PDF', false),
     );
     let extracting = false;
     const form = el(
@@ -14614,17 +14617,24 @@ export function createEditor({
       el(
         'p',
         { class: 'muted' },
-        'The chosen pages are saved as a new PDF on this device. Form fields in them become fixed page content.',
+        'The chosen pages open as a new PDF in another tab, where you can save it if you like it. Form fields in them become fixed page content.',
       ),
       choices.list,
+      el('p', {}, 'In this PDF'),
+      after,
       progress,
     );
     const extract = safe(async () => {
       if (extracting || destroyed || !d.open) return;
       const indices = choices.indices();
       requireAccess('copy');
+      const remove = after.querySelector('input:checked')?.value === 'remove';
+      const list = [...new Set(indices)].sort((a, b) => b - a);
+      if (remove && list.length >= pdf.numPages) throw new Error('Keep at least one page in the PDF.');
       extracting = true;
-      const controls = [downloadButton, ...form.querySelectorAll('input')];
+      const controls = [extractButton, ...form.querySelectorAll('input')].filter(
+        (control) => !control.disabled,
+      );
       controls.forEach((control) => (control.disabled = true));
       progress.hidden = false;
       try {
@@ -14650,7 +14660,7 @@ export function createEditor({
         } else d.close();
         await onOpenBytes(bytes, file);
       } catch (error) {
-        if (!destroyed && d.open) throw error;
+        if (!destroyed) throw error;
       } finally {
         extracting = false;
         controls.forEach((control) => (control.disabled = false));
@@ -14661,13 +14671,11 @@ export function createEditor({
       e.preventDefault();
       extract();
     };
-    const downloadButton = button('Save pages', 'Download', extract, 'btn primary');
-    const d = modal(
-      'Extract pages',
-      form,
-      [button('Cancel', null, () => d.close()), downloadButton],
-      dialogOptions,
-    );
+    const extractButton = button('Extract', 'FileOutput', extract, 'btn primary');
+    const d = modal('Extract pages', form, [
+      button('Cancel', null, () => d.close()),
+      extractButton,
+    ]);
   }
   function openSearch() {
     // The Find bar belongs to the page view, which Organize pages and Compare files stand in
