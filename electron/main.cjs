@@ -5,6 +5,7 @@ const { pathToFileURL } = require('node:url');
 const certificates = require('./certificates.cjs');
 const person = require('./person.cjs');
 const printing = require('./printing.cjs');
+const signin = require('./signin.cjs');
 const { Files, describe } = require('./files.cjs');
 const { Tabs } = require('./tabs.cjs');
 const { LANGUAGES, getLanguage, setLanguage, t } = require('./messages.cjs');
@@ -54,8 +55,12 @@ if (LANGUAGES.includes(chosenLanguage)) setLanguage(chosenLanguage);
 // Dates, numbers, and the few words Chromium shows itself.
 app.commandLine.appendSwitch('lang', getLanguage() === 'es' ? 'es' : 'en-US');
 
-// Nothing here needs the network, so Chromium's own background requests go nowhere either.
-app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+// Nothing here needs the network, so Chromium's own background requests go nowhere either. A company's
+// copy asks Microsoft for the person's account, and only that server has an address.
+app.commandLine.appendSwitch(
+  'host-resolver-rules',
+  `MAP * ~NOTFOUND${signin.host ? `, EXCLUDE ${signin.host}` : ''}`,
+);
 app.commandLine.appendSwitch('no-proxy-server');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('disable-component-update');
@@ -168,6 +173,8 @@ ipcMain.on('account', (event) => {
   event.returnValue = person.account();
 });
 answer('person', () => person.fullName());
+answer('signed-in', () => signin.account());
+answer('sign-out', () => signin.signOut());
 ipcMain.on('language', (event) => {
   event.returnValue = getLanguage();
 });
@@ -177,7 +184,7 @@ ipcMain.on('can-use-installed', (event) => {
 answer('certificates', () => certificates.list());
 answer('certificate-chain', (_win, thumbprint) => certificates.chain(thumbprint));
 answer('certificate-trust', (_win, list, time) => certificates.trust(list, time));
-/* Asking whether a certificate has been revoked is the one thing that uses the network. */
+/* Asking whether a certificate has been revoked uses the network, as the sign-in of a company does. */
 const checksRevocation = () => readSettings().checkRevocation !== false;
 answer('certificate-revocation', (_win, list, time) =>
   checksRevocation() ? certificates.revocation(list, time) : { off: true },
@@ -325,8 +332,14 @@ app.on('web-contents-created', (_event, contents) => {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  // Another launch opens its files in tabs of the window already open.
-  app.on('second-instance', (_event, argv, folder) => tabs.launch(filesIn(argv, folder)));
+  // Another launch opens its files in tabs of the window already open; if the person has yet to sign
+  // in, they wait with the first ones.
+  const waiting = [];
+  let allowed = false;
+  app.on('second-instance', (_event, argv, folder) => {
+    if (allowed) tabs.launch(filesIn(argv, folder));
+    else waiting.push(...filesIn(argv, folder));
+  });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
@@ -340,6 +353,10 @@ else {
       (_details, respond) => respond({ cancel: true }),
     );
     if (process.env.PDF_KALAM_SPLASH !== '0') openSplash();
-    tabs.open(filesIn(process.argv, process.cwd()));
+    const open = () => {
+      allowed = true;
+      tabs.open([...filesIn(process.argv, process.cwd()), ...waiting]);
+    };
+    signin.guard(open, closeSplash);
   });
 }

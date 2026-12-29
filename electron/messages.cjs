@@ -59,6 +59,27 @@ const SPANISH = {
     'Windows ha tardado demasiado en responder. Vuelve a intentarlo.',
   'Windows could not use this certificate ({0}).': 'Windows no ha podido usar este certificado ({0}).',
   'Open this file first.': 'Abre antes este archivo.',
+  'Sign in with your work account to use PDF Kalam.':
+    'Inicia sesión con tu cuenta del trabajo para usar PDF Kalam.',
+  'Sign in': 'Iniciar sesión',
+  'Open the browser again': 'Volver a abrir el navegador',
+  'Continue in your browser. This window closes by itself when you finish.':
+    'Sigue en el navegador. Esta ventana se cierra sola cuando termines.',
+  Close: 'Cerrar',
+  'The company settings of this copy of the program are damaged, so it cannot be opened. Tell your IT department.':
+    'La configuración de empresa de este programa está dañada y no se puede abrir. Avisa a informática.',
+  'PDF Kalam has gone too long without checking your account. Connect to the internet and sign in.':
+    'PDF Kalam lleva demasiado tiempo sin comprobar tu cuenta. Conéctate a internet e inicia sesión.',
+  'Microsoft cannot be reached. Check the internet connection and try again.':
+    'No se puede conectar con Microsoft. Comprueba la conexión a internet y vuelve a intentarlo.',
+  'Your account has not been given access to PDF Kalam. Ask your IT department for it.':
+    'Tu cuenta no tiene acceso a PDF Kalam. Pídeselo a informática.',
+  'Microsoft did not confirm your account. Sign in again.':
+    'Microsoft no ha confirmado tu cuenta. Vuelve a iniciar sesión.',
+  'You are signed in. You can close this tab and go back to PDF Kalam.':
+    'Ya has iniciado sesión. Puedes cerrar esta pestaña y volver a PDF Kalam.',
+  'You could not be signed in. Go back to PDF Kalam and try again.':
+    'No se ha podido iniciar sesión. Vuelve a PDF Kalam e inténtalo de nuevo.',
 };
 let language = 'es';
 module.exports = {

@@ -31,4 +31,14 @@ function read() {
   return JSON.parse(text.replace(/^\ufeff/, ''));
 }
 
-module.exports = { company: read(), folder };
+let company = {};
+/** Why the settings could not be read: the program then refuses to open (see signin.cjs). */
+let problem = null;
+try {
+  company = read();
+  if (!company || typeof company !== 'object' || Array.isArray(company)) throw new Error('empresa.json');
+} catch (error) {
+  company = {};
+  problem = error;
+}
+module.exports = { company, folder, problem };

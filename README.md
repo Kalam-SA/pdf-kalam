@@ -40,6 +40,15 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
   `PDF_KALAM-datos/ajustes.json`). Una revocación posterior a la firma solo se perdona si un sello
   de tiempo de confianza demuestra la fecha. No se leen los datos de revocación que algunos PDF
   llevan dentro (LTV). `tests/windows-revocation.mjs` lo prueba en un Windows de verdad.
+- La copia de una empresa puede pedir inicio de sesión con Microsoft Entra ID (`electron/signin.cjs`
+  y `electron/entra.cjs`). Se activa con `signIn` en `empresa.json` (ver `electron/company.cjs`);
+  la versión de este repositorio no lo lleva y no pide nada. Se inicia sesión en el navegador de la
+  persona, con código de autorización y PKCE, sin ningún secreto en el programa. Al abrirse, el
+  programa pregunta a Microsoft si la cuenta sigue teniendo acceso; sin conexión, se puede usar
+  `offlineDays` días desde la última respuesta (15 si no se indica). La sesión se guarda cifrada en
+  `sesion.dat`, con los datos del programa. Los comentarios van firmados con el nombre de la cuenta.
+  En Entra ID, la app se registra como cliente público (móvil y escritorio) con la dirección
+  `http://localhost` y los permisos `openid`, `profile` y `offline_access`.
 - Impresión propia (`app/src/print-dialog.js` y `app/src/core/print-layout.js`), a través de
   `PDF_KALAM-impresion.exe` (código en `printer/`), que habla con el controlador de cada impresora
   y dibuja las páginas con [PDFium](https://pdfium.googlesource.com/pdfium/) (Apache-2.0 y BSD).
@@ -71,6 +80,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/tables.mjs  # tablas, celda a celda
     node tests/comments.mjs # comentarios y su panel
     node tests/export.mjs  # exportar a Excel y a Word
+    node tests/signin.mjs  # inicio de sesión, con un Entra ID simulado
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
     node tests/windows-revocation.mjs # certificados revocados; solo en Windows (GitHub Actions)
