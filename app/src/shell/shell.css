@@ -2219,7 +2219,7 @@
   flex: 0 1 190px;
   min-width: 34px;
   height: 30px;
-  margin-bottom: 1px;
+  margin-bottom: 0.5px;
   padding-right: 4px;
   border-radius: 7px;
   color: var(--muted);
@@ -2283,5 +2283,15 @@
   min-width: 30px;
   min-height: 30px;
   height: 30px;
-  align-self: center;
+  /* In line with the names and crosses of the tabs, which stand on the bar's lower edge. */
+  margin-bottom: 0.5px;
+}
+.home .tab-strip :is(.other-tab, .new-tab) {
+  margin-bottom: 0;
+}
+@media (max-width: 760px) {
+  .tab-strip :is(.other-tab, .new-tab) {
+    align-self: center;
+    margin-bottom: 0;
+  }
 }
