@@ -1296,6 +1296,8 @@ puter-user-menu::part(apps-panel) {
   background: var(--comment-color, var(--surface-2));
   /* The glyph follows the mark's own color, which is the same in both themes. */
   color: var(--comment-ink, var(--ink));
+  /* Not the orange of the commands, which could not be told from a yellow or red mark. */
+  --ico-mono: var(--comment-ink, var(--ink));
 }
 .comment-body {
   display: flex;

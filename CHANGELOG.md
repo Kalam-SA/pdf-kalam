@@ -2,6 +2,12 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## Próxima versión
+
+- El color elegido en la barra de arriba se aplica a la nota que se está escribiendo, y al cambiar el
+  de una nota ya puesta se ve en la página al momento, sin cerrarla.
+- En la lista de comentarios, el dibujo de cada uno se lee sobre su color: salía siempre en naranja.
+
 ## 0.8.2 (29 de diciembre de 2026)
 
 - Al validar una firma se comprueba si el certificado está revocado. Windows se lo pregunta por

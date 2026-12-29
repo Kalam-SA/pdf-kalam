@@ -1785,11 +1785,20 @@ export function createEditor({
     oninput: (e) => {
       color = e.target.value;
       toolColors[colorGroup()] = color;
+      // The bar's color is the open note's too: a note being written took the one before.
+      if (tool === 'note' && noteEdit && !noteEdit.color.disabled) {
+        noteEdit.color.value = color;
+        updateStatus();
+      }
       if (textEdit) {
         textEdit.hex = color;
         layoutTextEdit();
         updateStatus();
       }
+    },
+    onchange: () => {
+      const entry = tool === 'note' && noteEdit?.entry;
+      if (entry) safe(() => applyNoteColor(entry))();
     },
   });
   const widthInput = el(
@@ -7448,6 +7457,12 @@ export function createEditor({
       type: 'color',
       value: entry?.hex || toolColors.note,
       'aria-label': 'Note color',
+      oninput: () => {
+        syncNoteColor();
+        updateStatus();
+      },
+      // A note already on the page shows its new color there at once, not when it is closed.
+      onchange: () => entry && safe(() => applyNoteColor(entry))(),
     });
     const when = entry?.modified?.toLocaleString(undefined, {
       dateStyle: 'medium',
@@ -7534,8 +7549,25 @@ export function createEditor({
     };
     properties.show('note', entry ? 'Note' : 'New note', panel);
     renderNoteTargets();
+    syncNoteColor();
     if (canFocus()) textarea.focus({ preventScroll: true });
     updateStatus();
+  }
+  /** The Note tool's bar shows the open note's color, or else the one the next note takes. */
+  function syncNoteColor() {
+    if (tool !== 'note') return;
+    color = colorInput.value = noteEdit?.color.value ?? toolColors.note;
+  }
+  /** Save the open note with its new color, and leave it open. */
+  async function applyNoteColor(entry) {
+    if (noteEdit?.entry !== entry || !pendingNoteEdit()) return;
+    const ordinal = notes.findIndex((note) => note.id === entry.id);
+    await finishNoteEdit();
+    const again = notes.find((note) => note.id === entry.id) || notes[ordinal];
+    if (!again || destroyed || noteEdit || !['select', 'note'].includes(tool)) return;
+    await openNoteEditor({ entry: again, canFocus: () => false });
+    if (document.activeElement === document.body || document.activeElement === overlay)
+      noteEdit?.color.focus({ preventScroll: true });
   }
   /**
    * Reply to the open note or set its status: the note's own edit is saved first, and the
@@ -7561,6 +7593,7 @@ export function createEditor({
     noteEdit = null;
     open.panel.remove();
     properties.clear('note');
+    syncNoteColor();
     renderNoteTargets();
     updateStatus();
   }
@@ -7625,6 +7658,7 @@ export function createEditor({
     edit.panel.remove();
     properties.clear('note');
     if (!remove) toolColors.note = hex;
+    syncNoteColor();
     returnFocus();
   }
   /**
