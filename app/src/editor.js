@@ -12924,6 +12924,7 @@ export function createEditor({
               rect: field.rect,
               name: field.name || undefined,
               multiline: field.multiline || undefined,
+              ...(field.comb && { comb: true, maxLength: field.maxLength }),
             })),
           ),
         `${chosen.length} ${chosen.length === 1 ? 'field' : 'fields'} created.`,
