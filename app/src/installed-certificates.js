@@ -48,3 +48,27 @@ export async function windowsTrust(certificate, others, time) {
   }
   return trusted.get(key);
 }
+
+const asked = new Map();
+/**
+ * What the issuers say of the certificates from a signer's to the root, which is left out:
+ * `{ trusted, certificates: [{ status: 'good' | 'revoked' | 'unknown', date }] }`, or `{ off }`
+ * when Settings says not to ask. Windows asks them. For checkRevocations.
+ */
+export async function windowsRevocation(certificate, others, time) {
+  const at = `${time.toISOString().slice(0, 19)}Z`;
+  const key = `${at} ${certificate.join()}`;
+  // A PDF is checked again after each change: what was answered serves for a while.
+  const known = asked.get(key);
+  if (known && Date.now() < known.until && (await call(globalThis.desktop.checksRevocation())))
+    return known.answer;
+  const answer = await call(globalThis.desktop.certificateRevocation([certificate, ...others], at));
+  const settled = answer.certificates?.every(({ status }) => status !== 'unknown');
+  if (!answer.off) asked.set(key, { answer, until: Date.now() + (settled ? 3600000 : 60000) });
+  return answer;
+}
+/** The next check asks again those who did not answer. */
+export function askAgain() {
+  for (const [key, { answer }] of asked)
+    if (answer.certificates.some(({ status }) => status === 'unknown')) asked.delete(key);
+}

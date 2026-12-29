@@ -41,7 +41,7 @@ import { userMenuSlot } from './user-menu.js';
 import { createAttachmentsPanel, createLayersPanel } from './side-panels.js';
 import { createSignaturesPanel, createSignatureBar } from './signatures-panel.js';
 import { createTabStrip, hasTabs, recentFiles } from './tabs.js';
-import { canUseInstalled, windowsTrust } from './installed-certificates.js';
+import { askAgain, canUseInstalled, windowsRevocation, windowsTrust } from './installed-certificates.js';
 import { chooseDigitalId, signatureDetailsDialog } from './digital-id-dialog.js';
 import {
   MAX_ATTACHMENT_SIZE,
@@ -1126,13 +1126,33 @@ export function createEditor({
       });
       if (token !== signatureCheck || destroyed) return;
     }
-    signatureReports = reports;
-    signaturesPanel.show(reports);
-    signatureBar.show(reports);
+    const show = () => {
+      signatureReports = reports;
+      signaturesPanel.show(reports);
+      signatureBar.show(reports);
+    };
+    show();
     const hasFields = raw || reports.length > 0;
     const tab = sidebarTabs.querySelector('[data-tab="signatures"]');
     tab.hidden = !hasFields;
     if (!hasFields && sidebarTab === 'signatures') showSidebarTab('pages');
+    // Asking the issuers may take a while, so what is known already shows first.
+    const asks = (report) => report.trustPath && report.status === 'valid';
+    if (reports.some(asks)) {
+      const { checkRevocations } = await import('./core/digital-signature.js');
+      if (announce) askAgain();
+      const checked = checkRevocations(reports, {
+        systemTrust: windowsTrust,
+        systemRevocation: windowsRevocation,
+      });
+      reports = reports.map((report) =>
+        asks(report) ? { ...report, revocationState: 'checking', revocation: 'Checking…' } : report,
+      );
+      show();
+      reports = await checked;
+      if (token !== signatureCheck || destroyed) return;
+      show();
+    }
     if (announce)
       toast(
         reports.length

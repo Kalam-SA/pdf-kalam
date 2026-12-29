@@ -1,0 +1,24 @@
+# Tries the check of revoked certificates in a real Windows, with made-up authorities.
+name: Windows revocation
+on:
+  push:
+    paths: ['signer/**', 'scripts/signer.mjs', 'tests/windows-revocation.mjs', '.github/workflows/windows-revocation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  revocation:
+    runs-on: windows-latest
+    # A failed try is seen in the job and its log, but does not fail the run: GitHub writes to
+    # people about failed runs, and these are tries made while working.
+    continue-on-error: true
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/signer.mjs
+      - run: node tests/windows-revocation.mjs
+      - if: failure()
+        run: echo "::warning::TEST FAILED, see the log of this job"

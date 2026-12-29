@@ -170,6 +170,15 @@ ipcMain.on('can-use-installed', (event) => {
 answer('certificates', () => certificates.list());
 answer('certificate-chain', (_win, thumbprint) => certificates.chain(thumbprint));
 answer('certificate-trust', (_win, list, time) => certificates.trust(list, time));
+/* Asking whether a certificate has been revoked is the one thing that uses the network. */
+const checksRevocation = () => readSettings().checkRevocation !== false;
+answer('certificate-revocation', (_win, list, time) =>
+  checksRevocation() ? certificates.revocation(list, time) : { off: true },
+);
+answer('checks-revocation', () => checksRevocation());
+answer('set-checks-revocation', (_win, on) => {
+  fs.writeFileSync(settingsFile, JSON.stringify({ ...readSettings(), checkRevocation: on === true }, null, 1));
+});
 answer('sign-with-certificate', (_win, thumbprint, hash, data) =>
   certificates.sign(thumbprint, hash, data),
 );

@@ -272,6 +272,7 @@ function settings() {
     select,
     globalThis.desktop && el('label', { for: 'language-select' }, 'Language'),
     globalThis.desktop && languageSelect(() => dialog.close()),
+    globalThis.desktop?.installedCertificates && revocationChoice(),
     accountSummary,
     button('Keyboard shortcuts', 'Keyboard', () => {
       dialog.close();
@@ -337,6 +338,28 @@ function settings() {
   dialog.addEventListener('close', () => settingsAccountViews.delete(refreshAccount), {
     once: true,
   });
+}
+/** PDF Kalam: whether to ask the issuers of the signers' certificates, over the network. */
+function revocationChoice() {
+  const box = el('input', {
+    type: 'checkbox',
+    disabled: true,
+    onchange: run(() => call(globalThis.desktop.setChecksRevocation(box.checked))),
+  });
+  call(globalThis.desktop.checksRevocation()).then((on) => {
+    box.checked = on;
+    box.disabled = false;
+  });
+  return el(
+    'div',
+    {},
+    el('label', { class: 'checkbox-row' }, box, 'Check whether signers’ certificates have been revoked'),
+    el(
+      'p',
+      { class: 'muted' },
+      'Windows asks the certificate’s issuer over the internet. The PDF is never sent.',
+    ),
+  );
 }
 /** PDF Kalam: the page loads again in the language chosen, once the open PDF is safe. */
 function languageSelect(closeSettings) {
