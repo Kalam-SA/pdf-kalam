@@ -549,6 +549,53 @@ function tableCells(horizontals, verticals) {
   return cells;
 }
 
+/**
+ * PDF Kalam: empty boxes drawn side by side for one character each, as for a code or an ID
+ * number: `[{ rect, count }]`. Boxes with others right above or below are a grid to tick.
+ */
+function characterRows(shapes, written) {
+  const near = (a, b) => Math.abs(a - b) <= 1.5;
+  const small = shapes.filter(
+    (box, i) =>
+      box.width >= 6 &&
+      box.width <= 30 &&
+      box.height >= 8 &&
+      box.height <= 30 &&
+      !(box.filled && box.fill < 0.6) &&
+      !shapes
+        .slice(0, i)
+        .some((other) => ['x', 'y', 'width', 'height'].every((k) => near(other[k], box[k]))) &&
+      !shapes.some(
+        (other) =>
+          near(other.x, box.x) &&
+          near(other.width, box.width) &&
+          (near(other.y, box.y + box.height) || near(other.y + other.height, box.y)),
+      ) &&
+      !written(box),
+  );
+  const rows = [];
+  for (const box of small.sort((a, b) => a.x - b.x)) {
+    const row = rows.find((one) => {
+      const last = one.at(-1);
+      return (
+        near(last.x + last.width, box.x) &&
+        near(last.y, box.y) &&
+        near(last.height, box.height) &&
+        near(last.width, box.width)
+      );
+    });
+    if (row) row.push(box);
+    else rows.push([box]);
+  }
+  return rows
+    .filter((row) => row.length >= 4)
+    .map((row) => {
+      const [first, last] = [row[0], row.at(-1)];
+      const { x, y, height } = first;
+      return { rect: { x, y, width: last.x + last.width - x, height }, count: row.length };
+    });
+}
+
 /* ---------- Candidates ---------- */
 
 /** Rows from the top (fields whose middles line up), each row left to right. */
@@ -611,7 +658,7 @@ function widgetRects(doc, page, turn = identity) {
  * Candidate fields on page `pageIndex` of a flat form. `textContent` is PDF.js's
  * `page.getTextContent()` result; without it a built-in reader takes text from the content
  * stream (simple fonts only). Returns `[{ type: 'text' | 'checkbox', rect, name, confidence,
- * multiline?, label, source }]` in reading order (top to bottom, then left to right), never
+ * multiline?, comb?, maxLength?, label, source }]` in reading order (top to bottom, then left to right), never
  * overlapping existing widgets or each other. `confidence` runs from 0.4 (an unlabeled line)
  * to 0.9 (a labeled underscore blank). The document is not modified.
  */
@@ -774,8 +821,18 @@ export function detectFormFields(doc, pageIndex, { textContent } = {}) {
 
   // Boxes and table cells: small squares are check boxes, input-sized boxes text fields.
   const shapes = [...boxes, ...tableCells(horizontals, verticals)];
+  const combs = characterRows(shapes, (box) => runs.some((run) => runInside(box, run)));
+  for (const { rect, count } of combs) {
+    const left = leftLabel(rect.x, rect.y - 2, rect.y + rect.height + 2, 120);
+    const label = left ?? labelAbove(rect.x, rect.x + rect.width, rect.y + rect.height);
+    add('text', rect, label?.str, left ? 0.85 : label ? 0.7 : 0.6, 'comb', {
+      comb: true,
+      maxLength: count,
+    });
+  }
   const seen = [];
   for (const box of shapes) {
+    if (combs.some(({ rect }) => overlap(rect, box) > 0.9 * area(box))) continue;
     if (
       seen.some((other) =>
         ['x', 'y', 'width', 'height'].every((k) => Math.abs(other[k] - box[k]) < 1),

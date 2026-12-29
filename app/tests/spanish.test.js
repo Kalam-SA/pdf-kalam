@@ -75,3 +75,18 @@ describe('the Spanish interface', () => {
       expect(Object.hasOwn(known, text), text).toBe(true);
   });
 });
+
+it('puts the day first in new date fields', async () => {
+  vi.resetModules();
+  vi.stubGlobal('desktop', { language: 'es' });
+  try {
+    const { addFormField, listFormFields } = await import('../src/core/form-create.js');
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    await addFormField(doc, 0, { type: 'date', name: 'Fecha', rect: { x: 50, y: 50, width: 90, height: 20 } });
+    expect(listFormFields(doc)[0].props).toMatchObject({ format: 'date', dateFormat: 'dd/mm/yyyy' });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
+});

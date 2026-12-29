@@ -106,8 +106,21 @@ function linkDestination(doc, { url, page }) {
   return { Dest: [doc.getPage(to).ref, 'Fit'] };
 }
 
-/** Add a link over `rect` (PDF points) to `url`, or to zero-based `page`. Returns its id. */
-export function addLink(doc, index, { rect, url, page } = {}) {
+/**
+ * Add a link over `rect` (PDF points) to `url`, or to zero-based `page`. Returns its id. A link
+ * over words that wrap takes `parts`, a rectangle for each line.
+ */
+export function addLink(doc, index, { rect, parts, url, page } = {}) {
+  if (parts?.length) {
+    const x = Math.min(...parts.map((part) => part.x)),
+      y = Math.min(...parts.map((part) => part.y));
+    rect = {
+      x,
+      y,
+      width: Math.max(...parts.map((part) => part.x + part.width)) - x,
+      height: Math.max(...parts.map((part) => part.y + part.height)) - y,
+    };
+  }
   if (!(rect?.width > 0 && rect?.height > 0))
     throw new Error('Choose the area that should be a link.');
   const dict = {
@@ -117,6 +130,11 @@ export function addLink(doc, index, { rect, url, page } = {}) {
     Border: [0, 0, 0],
     F: 4,
   };
+  if (parts?.length > 1)
+    dict.QuadPoints = parts.flatMap(({ x, y, width, height }) => [
+      ...[x, y + height, x + width, y + height],
+      ...[x, y, x + width, y],
+    ]);
   Object.assign(dict, linkDestination(doc, { url, page }));
   const ref = doc.context.register(doc.context.obj(dict));
   annotationList(doc.getPage(index)).push(ref);
