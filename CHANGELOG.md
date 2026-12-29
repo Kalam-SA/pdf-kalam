@@ -2,6 +2,16 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## Próxima versión
+
+- Exportar a Word reconoce las tablas de Word, las que solo tienen líneas entre filas y las columnas
+  de Presto, con sus colores, bordes, fuentes y casillas.
+- Exportar a Excel saca una sola hoja con las columnas alineadas, y los importes y fechas escritos a
+  la española («1.234,56», «12,50 €») son números y fechas de verdad.
+- Exportar a PowerPoint conserva la altura de las filas y ya no pisa unos textos con otros.
+- Un plano se exporta como imagen de su página: antes se perdía el dibujo.
+- Se quita la exportación a RTF: Word cubre lo mismo y sale mejor.
+
 ## 0.8.3 (29 de diciembre de 2026)
 
 - Al escribir o modificar un texto hay un botón de enlace, junto a negrita y cursiva. El enlace va

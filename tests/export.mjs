@@ -77,6 +77,7 @@ assert.match(part(await save(/\.xlsx/, 'xlsx'), 'xl/workbook.xml'), /<sheet name
 console.log('ok   to Excel, on one sheet');
 assert.equal((await save(/\.docx/, 'docx')).toString('latin1', 0, 2), 'PK');
 console.log('ok   to Word');
+assert.equal(await page.getByRole('button', { name: /\.rtf/ }).count(), 0);
 assert.deepEqual(problems, []);
 await app.close().catch(() => {});
 fs.rmSync(work, { recursive: true, force: true });
