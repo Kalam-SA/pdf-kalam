@@ -1,5 +1,5 @@
 import { PDFName, PDFNumber, StandardFontEmbedder } from 'pdf-lib';
-import { assertSupportedText, embedFont, textVariant } from './document.js';
+import { assertSupportedText } from './document.js';
 import {
   matrix,
   parseContent,
@@ -10,7 +10,8 @@ import {
   replaceText,
   deleteRuns,
   uniqueName,
-  fallbackVariant,
+  embedChoice,
+  fontChoice,
   writeLayout,
 } from './text-edit.js';
 import { inverse, rewriteOccurrence } from './image-edit.js';
@@ -265,18 +266,12 @@ export async function replaceTextGroup(
     },
     variant,
     fontStyle,
+    fontFamily,
     underline = group.underline || false,
     strikethrough = group.strikethrough || false,
   } = {},
 ) {
-  const variantFor = (run) => {
-    if (variant || !fontStyle) return variant;
-    const original = fallbackVariant(run);
-    return textVariant(
-      fontStyle.bold ?? original.startsWith('bold'),
-      fontStyle.italic ?? original.toLowerCase().includes('italic'),
-    );
-  };
+  const variantFor = (run) => fontChoice(run, { variant, fontStyle, fontFamily });
   if (!group.parts && (underline || strikethrough))
     group = { ...group, parts: [group], segments: [{ text: group.text, part: 0 }] };
   if (!group.parts)
@@ -323,7 +318,7 @@ export async function replaceTextGroup(
       ? group.parts[0].wrapper
       : null;
   const same = text === group.text && JSON.stringify(fragments) === JSON.stringify(group.segments);
-  if (same && factor === 1 && !color && !reflow && !variant && !fontStyle && !decorationChanged) {
+  if (same && factor === 1 && !color && !reflow && !variantFor(group) && !decorationChanged) {
     if (offset.every((n) => Math.abs(n) < 1e-8)) return false;
     // A block an earlier edit wrote moves as one piece; loose runs move one by one.
     if (wrapper) return translateBlock();
@@ -371,7 +366,7 @@ export async function replaceTextGroup(
       size: run.state.size * factor,
       width: 0,
       encoded: ['<>'],
-      font: variantFor(run) ? await embedFont(doc, variantFor(run), text) : null,
+      font: variantFor(run) ? await embedChoice(doc, run, variantFor(run), text) : null,
     });
     // A justified paragraph spreads the words of each line that wraps across its width.
     const justify = paragraph?.align === 'justify';

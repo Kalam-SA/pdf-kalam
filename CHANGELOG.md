@@ -2,6 +2,15 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.7.1 (29 de diciembre de 2026)
+
+- Al editar un texto ya no cambia la fuente. Si al PDF le falta alguna letra, se toma de la misma
+  fuente instalada en Windows. Antes se escribía todo en Noto Sans.
+- En «Texto», nuevo selector «Fuente» con todas las fuentes instaladas en el equipo, también para el
+  texto nuevo. La negrita y la cursiva se quedan en la misma fuente.
+- Reconoce la fuente en los PDF de «Microsoft Print to PDF», que no dicen cómo se llama.
+- Si la fuente del texto no está instalada, lo avisa en el panel.
+
 ## 0.7.0 (29 de diciembre de 2026)
 
 - El programa arranca en la pantalla de Inicio, sin una hoja en blanco, y con la ventana maximizada.
