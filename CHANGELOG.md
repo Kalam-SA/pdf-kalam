@@ -2,6 +2,12 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.7.3 (29 de diciembre de 2026)
+
+- El selector de fuente está también en la barra superior, junto al tamaño, al editar o añadir texto.
+- Al editar una línea, los espacios que la fuente del PDF no sabe dibujar se ven en blanco y con su
+  ancho, en lugar de un cuadradito o de palabras pegadas.
+
 ## 0.7.2 (29 de diciembre de 2026)
 
 - El botón «+» de pestaña nueva queda alineado con el título y la x de las pestañas.
