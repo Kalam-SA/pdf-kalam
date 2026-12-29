@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 import { el, icon } from './lib/ui.js';
 import './accessibility-report.css';
 
@@ -31,6 +32,8 @@ const STATUS = {
   passed: { label: 'Passed', glyph: 'Check' },
   skipped: { label: 'Not applicable', glyph: 'Minus' },
 };
+/** The words after a category's counts: "2 failed". */
+const COUNTED = { failed: 'failed', manual: 'to check', passed: 'passed' };
 const DETAILS_SHOWN = 3;
 
 export function createAccessibilityReport({ onFix, onGoTo } = {}) {
@@ -83,7 +86,7 @@ export function createAccessibilityReport({ onFix, onGoTo } = {}) {
           fixed = rule.id;
           onFix?.(rule.fix, rule);
         },
-        'aria-label': `${fix?.label.replace(/…$/, '') || 'Fix'}: ${rule.name}`,
+        'aria-label': `${fix?.label.replace(/…$/, '') || 'Fix'}: ${t(rule.name)}`,
       },
       fix?.label || 'Fix',
     );
@@ -143,7 +146,7 @@ export function createAccessibilityReport({ onFix, onGoTo } = {}) {
       el(
         'div',
         { class: 'a11y-rule-body' },
-        el('span', { class: 'a11y-rule-name' }, rule.name),
+        el('span', { class: 'a11y-rule-name' }, t(rule.name)),
         el('span', { class: 'a11y-rule-text muted' }, rule.description),
         detailList(rule.details || []),
       ),
@@ -155,7 +158,7 @@ export function createAccessibilityReport({ onFix, onGoTo } = {}) {
     for (const rule of category.rules) counts[rule.status]++;
     const parts = ['failed', 'manual', 'passed']
       .filter((status) => counts[status])
-      .map((status) => `${counts[status]} ${status === 'manual' ? 'to check' : status}`);
+      .map((status) => `${counts[status]} ${t(COUNTED[status])}`);
     const node = el(
       'details',
       { class: 'a11y-category', 'data-category': category.name },
@@ -163,7 +166,7 @@ export function createAccessibilityReport({ onFix, onGoTo } = {}) {
         'summary',
         {},
         el('span', { class: 'a11y-chevron', 'aria-hidden': 'true' }, icon('ChevronRight', 16)),
-        el('span', { class: 'a11y-category-name' }, category.name),
+        el('span', { class: 'a11y-category-name' }, t(category.name)),
         el(
           'span',
           {

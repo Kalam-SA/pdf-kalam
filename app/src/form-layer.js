@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 import { el } from './lib/ui.js';
 import { FormDraft, formWidgets, formWidgetLayout, tabOrderedWidgets } from './core/form-draft.js';
 import { formattedText, specialFormatOf } from './core/form-format.js';
@@ -182,7 +183,7 @@ export function createFormLayer({ onChange, onCommit, onTabOut, onAction }) {
       'data-widget-id': widget.id,
       'aria-label': `${label}${widget.buttonValue != null ? `: ${widget.buttonLabel ?? widget.buttonValue}` : ''} (on page)${widget.readOnly ? ' (read only)' : ''}`,
       'aria-required': widget.required,
-      title: `${label}${widget.readOnly ? ' (read only)' : widget.required ? ' (required)' : ''}`,
+      title: `${label}${widget.readOnly ? ' (read only)' : widget.required ? t(' (required)') : ''}`,
       disabled: widget.readOnly,
     };
     let control;

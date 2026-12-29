@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import {
   createElement,
   FileText,
@@ -249,7 +250,9 @@ export function fieldEditingKey(e) {
   );
 }
 const MAC_KEYS = { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Mod: '⌘', Plus: '+', Minus: '−' };
-const PC_KEYS = { Mod: 'Ctrl', Plus: 'Plus', Minus: 'Minus' };
+const PC_KEYS = { Mod: 'Ctrl' };
+/** The keys that a Spanish keyboard and Windows in Spanish call by another name. */
+const KEY_NAMES = new Set(['Shift', 'Enter', 'Plus', 'Minus']);
 const ARIA_KEYS = {
   Mod: APPLE ? 'Meta' : 'Control',
   Ctrl: 'Control',
@@ -262,7 +265,7 @@ const ARIA_KEYS = {
  */
 export function formatShortcut(spec) {
   const keys = spec.split('+');
-  if (!APPLE) return keys.map((key) => PC_KEYS[key] || key).join('+');
+  if (!APPLE) return keys.map((key) => PC_KEYS[key] || (KEY_NAMES.has(key) ? t(key) : key)).join('+');
   const order = ['Ctrl', 'Alt', 'Shift', 'Mod'];
   const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
   return [...keys]
