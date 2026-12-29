@@ -652,10 +652,20 @@ export function syncThemeColor() {
   const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim();
   if (meta && brand) meta.content = brand;
 }
-export function applyTheme(theme) {
+function showTheme(theme) {
   if (theme === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   syncThemeColor();
+}
+/** PDF Kalam: every tab is a page of its own; one that changes the theme tells the others. */
+globalThis.addEventListener?.('storage', ({ key }) => {
+  if (key !== 'pdf-editor:theme' && key !== null) return;
+  showTheme(themeValue());
+  const select = document.getElementById('theme-select');
+  if (select) select.value = themeValue();
+});
+export function applyTheme(theme) {
+  showTheme(theme);
   try {
     localStorage.setItem('pdf-editor:theme', theme);
   } catch {
