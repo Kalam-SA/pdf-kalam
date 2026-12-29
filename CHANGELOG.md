@@ -2,7 +2,7 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
-## Próxima versión
+## 0.8.4 (29 de diciembre de 2026)
 
 - Los comentarios se escriben, se cambian de color, se responden y se borran en el propio panel de
   comentarios. Se guardan al pulsar fuera; Esc deja el texto como estaba.
