@@ -2,6 +2,10 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.7.2 (29 de diciembre de 2026)
+
+- El botón «+» de pestaña nueva queda alineado con el título y la x de las pestañas.
+
 ## 0.7.1 (29 de diciembre de 2026)
 
 - Al editar un texto ya no cambia la fuente. Si al PDF le falta alguna letra, se toma de la misma
