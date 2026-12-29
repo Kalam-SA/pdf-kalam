@@ -10,7 +10,8 @@ const root = path.resolve(import.meta.dirname, '..');
 const fromApp = createRequire(path.join(root, 'app/package.json'));
 const { _electron } = fromApp('@playwright/test');
 const { PDFDocument, StandardFonts } = fromApp('pdf-lib');
-const catalogue = JSON.parse(fs.readFileSync(path.join(root, 'app/src/i18n/es.json'), 'utf8'));
+const texts = (name) => JSON.parse(fs.readFileSync(path.join(root, 'app/src/i18n', name), 'utf8'));
+const catalogue = { ...texts('es-words.json'), ...texts('es.json') };
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-kalam-es-'));
 const shots = process.env.SHOTS;
@@ -56,7 +57,7 @@ const saveTo = (app, to) =>
   }, to);
 
 /** Texts on screen that the catalogue translates but still read in English. */
-const english = new Set(Object.entries(catalogue).filter(([en, es]) => en !== es && !Object.values(catalogue).includes(en) && /[a-z]{3}/.test(en) && !/\{/.test(en)).map(([en]) => en));
+const english = new Set(Object.entries(catalogue).filter(([en, es]) => en !== es && !Object.values(catalogue).includes(en) && /[a-z]{3}|[A-Z]{4}/.test(en) && !/\{/.test(en)).map(([en]) => en));
 const leftovers = new Set();
 const seen = new Set();
 async function scan(page) {
@@ -71,7 +72,7 @@ async function scan(page) {
   });
   for (const text of texts) {
     seen.add(text);
-    if (english.has(text) || /\b(the|this|with|and|page|pages|of|to|for)\b/i.test(text)) leftovers.add(text);
+    if (english.has(text) || /\b(the|this|with|and|page|pages|of|to|for|e\.g)\b/i.test(text.replace(/\{\w+\}/g, ''))) leftovers.add(text);
   }
 }
 
@@ -102,6 +103,29 @@ assert.ok(visible[0], 'the main window is shown');
 assert.equal(await page.evaluate(() => document.documentElement.lang), 'es');
 assert.ok(windows.some(isSplash), 'a loading screen came first');
 step('a loading screen, and then the app in Spanish');
+
+// The tools and their dialogs, whose options and presets are put together from single words.
+await page.locator('.tools-more').click();
+const tools = await page.evaluate(() => [...document.querySelectorAll('.tool-row')].map((row) => row.dataset.tool));
+for (const tool of tools) {
+  await page.locator(`.tool-row[data-tool="${tool}"]`).click();
+  await page.waitForTimeout(300);
+  await scan(page);
+  const dialog = page.locator('dialog[open]');
+  if (await dialog.count()) {
+    if (tool === 'stamp') await dialog.getByText('FIRMAR AQUÍ').waitFor();
+    if (tool === 'watermark') assert.equal(await dialog.locator('#watermark-text').inputValue(), 'CONFIDENCIAL');
+    if (tool === 'page-numbers') await dialog.locator('option', { hasText: 'Página 1 de 2' }).waitFor({ state: 'attached' });
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+  } else if (await page.locator('.tools-back').isVisible()) await page.locator('.tools-back').click();
+}
+assert.ok(tools.length > 20, 'every tool was opened');
+for (const text of ['Pequeño', 'Abajo en el centro', 'Adelantar la página', 'BORRADOR']) assert.ok(seen.has(text), text);
+assert.deepEqual([...leftovers], [], 'no English in the tools');
+await page.locator('.tools-more').click();
+await page.getByRole('button', { name: 'Seleccionar', exact: true }).first().click();
+step('every tool and its dialog are in Spanish');
 await scan(page);
 if (shots) await page.screenshot({ path: `${shots}/es-editor.png` });
 

@@ -891,6 +891,9 @@ const STATUS_TEXT = {
     "The signature is correct, but the signer's identity could not be verified on this computer.",
   modified: 'Signature is invalid: the document was changed in ways the signer did not allow.',
   invalid: 'Signature is invalid.',
+  revoked: "Signature is not valid: the signer's certificate had been revoked.",
+  'revoked-later':
+    "The signature is correct, but the signer's certificate has since been revoked, and no trusted timestamp proves that it was signed before.",
   unsupported: 'Signature cannot be checked.',
 };
 
@@ -1708,6 +1711,67 @@ export async function verifySignatures(
   return results;
 }
 
+const day = (date) => date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** The time of a signature's timestamp, if it comes from an authority Windows trusts for that. */
+async function provenTime({ timestamp }, { systemTrust, systemRevocation }) {
+  const tsa = timestamp?.valid && timestamp.certificate;
+  if (!tsa?.extensions.extKeyUsage?.includes(OID.timeStamping)) return null;
+  const others = timestamp.certificates.filter((c) => c !== tsa).slice(0, 32);
+  const trust = await systemTrust(tsa.der, others.map((c) => c.der), timestamp.time);
+  if (!trust.trusted) return null;
+  const { certificates } = await systemRevocation(tsa.der, trust.chain.slice(1), timestamp.time);
+  // Whoever has the key of a revoked timestamp authority can write any date.
+  return certificates?.some((c) => c.status === 'revoked') ? null : timestamp.time;
+}
+
+/**
+ * Whether the certificates of the valid signatures among `reports` (verifySignatures', with
+ * `systemTrust`) have been revoked. Resolves to new reports, each asked about with a
+ * `revocationState`: 'good', 'revoked', 'unknown' or 'off'.
+ *
+ * `systemRevocation(certificate, others, time)` asks the issuers through the operating system
+ * (see installed-certificates.js). A certificate revoked after signing leaves the signature valid
+ * only if a trusted timestamp proves when it was made: the signer writes the date otherwise.
+ */
+export async function checkRevocations(reports, { systemTrust, systemRevocation, now = new Date() }) {
+  return Promise.all(
+    reports.map(async (report) => {
+      if (!report.trustPath || report.status !== 'valid') return report;
+      const { trustPath: path, signingTime } = report;
+      const became = (status) => ({
+        status,
+        summary: report.summary.replace(STATUS_TEXT.valid, STATUS_TEXT[status]),
+      });
+      try {
+        const answer = await systemRevocation(path[0], path.slice(1), signingTime || now);
+        if (answer.off)
+          return { ...report, revocationState: 'off', revocation: 'Not checked: it is turned off in Settings.' };
+        const revoked = answer.certificates.filter((c) => c.status === 'revoked');
+        if (revoked.length) {
+          const known = { ...report, revocationState: 'revoked' };
+          if (revoked.some((c) => !c.date))
+            return { ...known, revocation: 'Revoked by its issuer.', ...became('revoked') };
+          const date = new Date(Math.min(...revoked.map((c) => new Date(c.date))));
+          known.revocation = `Revoked on ${day(date)}.`;
+          const proven = await provenTime(report, { systemTrust, systemRevocation }).catch(() => null);
+          if (proven && date > proven)
+            return { ...known, revocation: `Revoked on ${day(date)}, after the timestamp of the signature.` };
+          return { ...known, ...became(!proven && signingTime && date > signingTime ? 'revoked-later' : 'revoked') };
+        }
+        if (!answer.certificates.length || answer.certificates.some((c) => c.status !== 'good'))
+          return { ...report, revocationState: 'unknown', revocation: 'Not checked: the issuer of the certificate did not answer.' };
+        // Issuers may drop a certificate from their lists once it has expired.
+        if (report.certificateExpired)
+          return { ...report, revocationState: 'unknown', revocation: 'Not known: the certificate has expired, and its issuer may no longer say.' };
+        return { ...report, revocationState: 'good', revocation: `Not revoked (checked on ${day(now)}).` };
+      } catch (error) {
+        return { ...report, revocationState: 'unknown', revocation: `Not checked: ${error.message}` };
+      }
+    }),
+  );
+}
+
 /** Why Windows does not trust a certificate, from the names .NET gives its problems. */
 function distrust(problems, chain) {
   if (problems.includes('Revoked') || problems.includes('ExplicitDistrust'))
@@ -1864,6 +1928,8 @@ async function verifyOne({
         valid: ts.imprintMatches && ts.signatureValid,
         tsa: ts.tsa,
         imprintMatches: ts.imprintMatches,
+        certificate: ts.certificate,
+        certificates: ts.certificates || [],
       };
       if (!report.timestamp.valid) report.warnings.push('The signature timestamp is invalid.');
     }
@@ -1927,6 +1993,7 @@ async function verifyOne({
             when,
           );
           report.trusted = answer.trusted;
+          if (answer.trusted) report.trustPath = answer.chain;
           if (answer.chain.length > built.chain.length) {
             const chain = answer.chain.map((der) => parseCertificate(der));
             report.chain = chain.map(certificateSummary);

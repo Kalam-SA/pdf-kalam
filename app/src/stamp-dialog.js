@@ -1,3 +1,4 @@
+import { t } from './i18n/index.js';
 import { el, button, modal, toast } from './lib/ui.js';
 import { MAX_STAMP_TEXT, STAMP_PRESETS, loadStampFont, stampOutline } from './core/stamp.js';
 import { fitSignature } from './core/signature.js';
@@ -29,7 +30,7 @@ export function stampDialog({ signal, size = { width: 260, height: 117 } } = {})
     const text = el('input', {
       class: 'input',
       id: 'stamp-text',
-      value: STAMP_PRESETS[0].text,
+      value: t(STAMP_PRESETS[0].text),
       maxlength: MAX_STAMP_TEXT,
       autocomplete: 'off',
       required: true,
@@ -51,12 +52,12 @@ export function stampDialog({ signal, size = { width: 260, height: 117 } } = {})
           style: `--stamp-color: ${preset.hex}`,
           'aria-pressed': 'false',
           onclick: () => {
-            text.value = preset.text;
+            text.value = t(preset.text);
             colorPick.value = preset.hex;
             sync();
           },
         },
-        preset.text,
+        t(preset.text),
       ),
     );
     const paintPreview = async () => {

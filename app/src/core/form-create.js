@@ -8,6 +8,7 @@
  *
  * Every rectangle is `{ x, y, width, height }` in the user space of the unrotated page.
  */
+import { t } from '../i18n/index.js';
 import {
   PDFArray,
   PDFButton,
@@ -289,7 +290,7 @@ function uniqueName(taken, base) {
   }
 }
 function defaultName(type, taken) {
-  const base = DEFAULT_NAMES[type];
+  const base = t(DEFAULT_NAMES[type]);
   for (let n = 1; ; n++) if (!taken(`${base}${n}`)) return `${base}${n}`;
 }
 /** Place a terminal field dictionary under its (possibly new) groups. */

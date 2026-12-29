@@ -18,6 +18,12 @@ const STATUS = {
     label: 'The document was changed after it was signed',
   },
   invalid: { glyph: 'X', tone: 'bad', label: 'Signature is invalid' },
+  revoked: { glyph: 'X', tone: 'bad', label: 'The signer’s certificate had been revoked' },
+  'revoked-later': {
+    glyph: 'Info',
+    tone: 'unknown',
+    label: 'The signer’s certificate has since been revoked',
+  },
   unsupported: { glyph: 'Info', tone: 'unknown', label: 'Signature could not be checked' },
 };
 
@@ -51,13 +57,26 @@ export function signatureSummary(reports) {
       tone: 'bad',
       text: 'At least one signature has problems: the document changed after it was signed.',
     };
+  if (reports.some((r) => r.status === 'revoked'))
+    return {
+      tone: 'bad',
+      text: 'At least one signature is not valid: the signer’s certificate had been revoked.',
+    };
   if (reports.some((r) => r.status === 'unsupported'))
     return { tone: 'unknown', text: 'At least one signature could not be checked.' };
-  if (reports.every((r) => r.status === 'valid'))
+  if (reports.some((r) => r.status === 'revoked-later'))
     return {
-      tone: 'good',
-      text: `${signed}, and ${count.toLowerCase()} ${reports.length === 1 ? 'is' : 'are'} valid.`,
+      tone: 'unknown',
+      text: 'The certificate of at least one signature has since been revoked, and nothing proves that it was signed before.',
     };
+  if (reports.every((r) => r.status === 'valid')) {
+    const valid = `${signed}, and ${count.toLowerCase()} ${reports.length === 1 ? 'is' : 'are'} valid.`;
+    if (reports.some((r) => r.revocationState === 'checking'))
+      return { tone: 'good', text: [valid, 'Checking whether the certificate has been revoked…'].join(' ') };
+    if (reports.some((r) => r.revocationState === 'unknown'))
+      return { tone: 'unknown', text: [valid, 'Revocation not checked.'].join(' ') };
+    return { tone: 'good', text: valid };
+  }
   // Several signatures name as many identities as are untrusted, not one signer.
   const untrusted = reports.filter((r) => r.status === 'valid-unknown-identity').length;
   const identities =
@@ -136,6 +155,8 @@ export function createSignaturesPanel({ onGoTo, onValidate }) {
     show(reports) {
       empty.hidden = reports.length > 0;
       validate.hidden = !reports.length;
+      // Shown again once the issuers answer: what was being read stays open.
+      const open = [...list.children].map((item) => item.querySelector('details').open);
       list.replaceChildren(
         ...reports.map((report, i) => {
           const status = STATUS[report.status] || STATUS.unsupported;
@@ -182,6 +203,9 @@ export function createSignaturesPanel({ onGoTo, onValidate }) {
           );
         }),
       );
+      [...list.children].forEach((item, i) => {
+        item.querySelector('details').open = !!open[i];
+      });
     },
   };
 }

@@ -9,15 +9,20 @@
 //   PDF_KALAM-firma sign <thumbprint> <hash>   signs the base64 data on standard input
 //   PDF_KALAM-firma trust <time>               whether this computer trusts the first certificate on
 //                                              standard input (base64, one a line; the others help
-//                                              to reach its issuer) at a time, as 2026-12-28T10:00:00Z
+//                                              to reach its issuer) at a time, as 2026-12-28T10:00:00Z;
+//                                              it asks nothing of the addresses the certificates name
+//   PDF_KALAM-firma revocation <time>          the same input: if this computer trusts the certificate,
+//                                              asks its issuers whether it has been revoked
 //
 // Answers with one line of JSON. Written in C# 5, so the compiler that comes with Windows builds
 // it too: see scripts/signer.mjs.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -26,7 +31,7 @@ using System.Text;
 [assembly: AssemblyTitle("PDF Kalam: firma con certificados de Windows")]
 [assembly: AssemblyProduct("PDF Kalam")]
 [assembly: AssemblyCompany("Grupo Kalam")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 static class Program
@@ -50,7 +55,10 @@ static class Program
                 answer = Sign(args[1], args[2], Convert.FromBase64String(Console.In.ReadToEnd().Trim()));
             else if (command == "trust" && args.Length == 2)
                 answer = Trust(args[1], Console.In.ReadToEnd());
-            else throw new Refusal("usage", "list | chain <thumbprint> | sign <thumbprint> <hash> | trust <time>");
+            else if (command == "revocation" && args.Length == 2)
+                answer = Revocation(args[1], Console.In.ReadToEnd());
+            else throw new Refusal("usage",
+                "list | chain <thumbprint> | sign <thumbprint> <hash> | trust <time> | revocation <time>");
         }
         catch (Exception error)
         {
@@ -135,25 +143,193 @@ static class Program
 
     static string Trust(string time, string input)
     {
+        List<X509Certificate2> given = Read(input);
+        DateTime at = DateTime.Parse(time, CultureInfo.InvariantCulture);
+        List<X509Certificate2> chain = new List<X509Certificate2>();
+        X509ChainStatusFlags problems;
+        if (Windows) problems = Native.Build(given, at, 0, 0, chain, null);
+        else
+        {
+            // Mono, in the tests on Linux.
+            problems = 0;
+            using (X509Chain built = new X509Chain())
+            {
+                built.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                built.ChainPolicy.VerificationTime = at;
+                for (int i = 1; i < given.Count; i++) built.ChainPolicy.ExtraStore.Add(given[i]);
+                built.Build(given[0]);
+                foreach (X509ChainStatus status in built.ChainStatus) problems |= status.Status;
+                foreach (X509ChainElement element in built.ChainElements) chain.Add(element.Certificate);
+            }
+        }
+        List<string> names = new List<string>();
+        if (problems != 0)
+            // Mono has a Split(char) of its own, which .NET Framework lacks.
+            foreach (string name in problems.ToString().Split(new char[] { ',' })) names.Add(Quote(name.Trim()));
+        List<string> items = new List<string>();
+        foreach (X509Certificate2 certificate in chain)
+            items.Add(Quote(Convert.ToBase64String(certificate.RawData)));
+        return "{\"trusted\":" + (problems == 0 ? "true" : "false")
+            + ",\"problems\":[" + string.Join(",", names.ToArray())
+            + "],\"chain\":[" + string.Join(",", items.ToArray()) + "]}";
+    }
+
+    /// Asks the issuers whether the certificates of a chain have been revoked. The addresses to ask
+    /// at are written in the certificates, and anyone can write one of those. So first, without the
+    /// network, Windows has to trust the chain; only its certificates take part in what follows.
+    static string Revocation(string time, string input)
+    {
+        if (!Windows) throw new Refusal("failed", "Only on Windows");
+        List<X509Certificate2> chain = new List<X509Certificate2>();
+        DateTime at = DateTime.Parse(time, CultureInfo.InvariantCulture);
+        if (Native.Build(Read(input), at, 0, 0, chain, null) != 0)
+            return "{\"trusted\":false,\"certificates\":[]}";
+        // Windows ignores a revocation later than the time it is asked about. So it is asked about
+        // now or, once a certificate of the chain has expired, about the end of its validity.
+        DateTime latest = DateTime.Now;
+        foreach (X509Certificate2 certificate in chain)
+            if (certificate.NotAfter.AddMinutes(-1) < latest) latest = certificate.NotAfter.AddMinutes(-1);
+        List<string> items = new List<string>();
+        Native.Build(chain, latest, Native.CheckAllButRoot | Native.TimeoutForAll, 12000,
+            new List<X509Certificate2>(), items);
+        return "{\"trusted\":true,\"certificates\":[" + string.Join(",", items.ToArray()) + "]}";
+    }
+
+    static readonly bool Windows = Environment.OSVersion.Platform == PlatformID.Win32NT;
+
+    static List<X509Certificate2> Read(string input)
+    {
         List<X509Certificate2> given = new List<X509Certificate2>();
         foreach (string line in input.Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
             given.Add(new X509Certificate2(Convert.FromBase64String(line)));
-        using (X509Chain chain = new X509Chain())
+        return given;
+    }
+
+    /// Windows' own chain building. .NET Framework's X509Chain cannot be told not to download the
+    /// issuers a certificate names (its "authority information access"), even without revocation.
+    static class Native
+    {
+        public const uint CheckAllButRoot = 0x40000000; // CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT
+        public const uint TimeoutForAll = 0x08000000; // CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT
+        const uint NoIssuerDownloads = 0x00002000; // CERT_CHAIN_DISABLE_AIA
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Identifiers { public uint Count; public IntPtr List; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Usage { public uint Type; public Identifiers Of; } // Nested, so it is aligned as in C.
+        [StructLayout(LayoutKind.Sequential)]
+        struct Parameters
         {
-            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-            chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(5);
-            chain.ChainPolicy.VerificationTime = DateTime.Parse(time, CultureInfo.InvariantCulture);
-            for (int i = 1; i < given.Count; i++) chain.ChainPolicy.ExtraStore.Add(given[i]);
-            bool trusted = chain.Build(given[0]);
-            List<string> problems = new List<string>();
-            foreach (X509ChainStatus status in chain.ChainStatus)
-                problems.Add(Quote(status.Status.ToString()));
-            List<string> items = new List<string>();
-            foreach (X509ChainElement element in chain.ChainElements)
-                items.Add(Quote(Convert.ToBase64String(element.Certificate.RawData)));
-            return "{\"trusted\":" + (trusted ? "true" : "false")
-                + ",\"problems\":[" + string.Join(",", problems.ToArray())
-                + "],\"chain\":[" + string.Join(",", items.ToArray()) + "]}";
+            public uint Size;
+            public Usage Requested, Issuance;
+            public uint Timeout; // Milliseconds.
+            public int CheckFreshness;
+            public uint Freshness;
+            public IntPtr CacheResync, StrongSign;
+            public uint StrongSignFlags;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Context { public uint Size, Errors, Info, Count; public IntPtr Chains; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Simple { public uint Size, Errors, Info, Count; public IntPtr Elements; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Element { public uint Size; public IntPtr Certificate; public uint Errors, Info; public IntPtr Revocation; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct RevocationInfo
+        {
+            public uint Size, Result;
+            public IntPtr Oid, Specific;
+            public int HasFreshness;
+            public uint Freshness;
+            public IntPtr List;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ListInfo { public uint Size; public IntPtr Base, Delta, Entry; public int InDelta; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ListEntry { public uint SerialSize; public IntPtr Serial; public uint DateLow, DateHigh; }
+
+        [DllImport("crypt32.dll", SetLastError = true)]
+        static extern bool CertGetCertificateChain(IntPtr engine, IntPtr certificate, ref long time,
+            IntPtr store, ref Parameters parameters, uint flags, IntPtr reserved, out IntPtr context);
+        [DllImport("crypt32.dll")]
+        static extern void CertFreeCertificateChain(IntPtr context);
+
+        static T At<T>(IntPtr address) { return (T)Marshal.PtrToStructure(address, typeof(T)); }
+
+        /// The problems Windows finds in the chain of given[0]; the others help to complete it. Adds
+        /// its certificates to `chain` and, when asked to check revocation, what is known of each.
+        public static X509ChainStatusFlags Build(List<X509Certificate2> given, DateTime at, uint flags,
+            uint timeout, List<X509Certificate2> chain, List<string> revocation)
+        {
+            IntPtr store = Memory(given);
+            Parameters parameters = new Parameters();
+            parameters.Size = (uint)Marshal.SizeOf(typeof(Parameters));
+            parameters.Timeout = timeout;
+            long time = at.ToFileTimeUtc();
+            IntPtr context;
+            if (!CertGetCertificateChain(IntPtr.Zero, given[0].Handle, ref time, store, ref parameters,
+                flags | NoIssuerDownloads, IntPtr.Zero, out context))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            Context found = At<Context>(context);
+            Simple simple = At<Simple>(Marshal.ReadIntPtr(found.Chains));
+            for (int i = 0; i < simple.Count; i++)
+            {
+                Element element = At<Element>(Marshal.ReadIntPtr(simple.Elements, i * IntPtr.Size));
+                chain.Add(new X509Certificate2(element.Certificate));
+                // The root is trusted for being in Windows; nobody else answers for it.
+                bool root = i == simple.Count - 1 && (simple.Errors & (uint)X509ChainStatusFlags.PartialChain) == 0;
+                if (revocation != null && !root) revocation.Add(Describe(element));
+            }
+            CertFreeCertificateChain(context);
+            CertCloseStore(store, 0);
+            GC.KeepAlive(given);
+            // A chain that reaches its root through a trust list is made of several.
+            return (X509ChainStatusFlags)found.Errors;
+        }
+
+        static string Describe(Element element)
+        {
+            if ((element.Errors & (uint)X509ChainStatusFlags.Revoked) != 0)
+            {
+                string date = "null";
+                if (element.Revocation != IntPtr.Zero)
+                {
+                    IntPtr list = At<RevocationInfo>(element.Revocation).List;
+                    IntPtr entry = list == IntPtr.Zero ? IntPtr.Zero : At<ListInfo>(list).Entry;
+                    if (entry != IntPtr.Zero)
+                    {
+                        ListEntry revoked = At<ListEntry>(entry);
+                        long ticks = ((long)revoked.DateHigh << 32) | revoked.DateLow;
+                        date = Quote(DateTime.FromFileTimeUtc(ticks)
+                            .ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+                    }
+                }
+                return "{\"status\":\"revoked\",\"date\":" + date + "}";
+            }
+            // Good only when an issuer said so.
+            bool good = element.Revocation != IntPtr.Zero
+                && At<RevocationInfo>(element.Revocation).Result == 0
+                && (element.Errors & (uint)(X509ChainStatusFlags.RevocationStatusUnknown
+                    | X509ChainStatusFlags.OfflineRevocation)) == 0;
+            return "{\"status\":" + (good ? "\"good\"" : "\"unknown\"") + "}";
+        }
+
+        [DllImport("crypt32.dll", SetLastError = true)]
+        static extern IntPtr CertOpenStore(IntPtr provider, uint encoding, IntPtr key, uint flags, IntPtr data);
+        [DllImport("crypt32.dll", SetLastError = true)]
+        static extern bool CertAddCertificateContextToStore(IntPtr store, IntPtr certificate, uint disposition, IntPtr added);
+        [DllImport("crypt32.dll")]
+        static extern bool CertCloseStore(IntPtr store, uint flags);
+
+        /// A store in memory with these certificates.
+        static IntPtr Memory(List<X509Certificate2> certificates)
+        {
+            IntPtr store = CertOpenStore(new IntPtr(2), 0, IntPtr.Zero, 0, IntPtr.Zero); // CERT_STORE_PROV_MEMORY
+            if (store == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            foreach (X509Certificate2 certificate in certificates)
+                if (!CertAddCertificateContextToStore(store, certificate.Handle, 4, IntPtr.Zero)) // CERT_STORE_ADD_ALWAYS
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+            return store;
         }
     }
 
