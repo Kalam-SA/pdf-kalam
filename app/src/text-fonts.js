@@ -1,6 +1,7 @@
 import { cjkWeight, hasCjkText, textFontFile } from './core/document.js';
 import { CjkFace, cjkRegions } from './core/cjk-fonts.js';
-import { fallbackFace, fallbackVariant, originalGlyphs } from './core/text-edit.js';
+import { fallbackFace, fallbackVariant, originalGlyphs, spells } from './core/text-edit.js';
+import { faceWrites, installedFace, loadFace, setInstalledFonts } from './core/installed-fonts.js';
 
 /** The family a draft of CJK text is previewed in: the face its regions will be embedded with. */
 const cjkFamily = (text) => `Puter CJK ${cjkRegions(text)[0].toUpperCase()}`;
@@ -35,6 +36,115 @@ export function fallbackDraftFace(run, text) {
     style: variant.toLowerCase().includes('italic') ? 'italic' : 'normal',
     ligatures: 'normal',
     variant,
+  };
+}
+
+let installed;
+/** Ask the system once for the fonts installed on the computer. Without them, nothing changes. */
+export function loadInstalledFonts() {
+  installed ||= (async () => {
+    // A browser would stop to ask the reader for permission; the desktop program grants it.
+    if (!globalThis.desktop || typeof globalThis.queryLocalFonts !== 'function') return false;
+    const list = await globalThis.queryLocalFonts();
+    setInstalledFonts(
+      list.map((font) => ({
+        family: font.family,
+        fullName: font.fullName,
+        postscriptName: font.postscriptName,
+        style: font.style,
+        read: async () => (await font.blob()).arrayBuffer(),
+      })),
+    );
+    return true;
+  })().catch(() => {
+    installed = null; // Asked again with the next text.
+    return false;
+  });
+  return installed;
+}
+const previews = new Map();
+/** Register an installed face for drafts, from the same file the PDF will take it from. */
+export function ensureInstalledFace(face) {
+  const name = face.postscriptName;
+  if (!previews.has(name))
+    previews.set(
+      name,
+      loadFace(face)
+        .then(() => new FontFace(`Installed ${name}`, face.bytes).load())
+        .then((loaded) => {
+          document.fonts.add(loaded);
+          return true;
+        })
+        .catch(() => false),
+    );
+  return previews.get(name);
+}
+/**
+ * The installed font a draft is previewed in: the one chosen for it, or the run's own when the
+ * source subset cannot spell the draft. Mirrors the choice that saving makes.
+ */
+export function installedDraftFace(run, text, choice) {
+  if (!choice && spells(run, text)) return null;
+  const face = installedFace(run, choice);
+  if (!face || face.failed) return null;
+  if (!choice?.family && face.covers && !faceWrites(face, text)) return null;
+  return {
+    family: `'Installed ${face.postscriptName}'`,
+    weight: 'normal',
+    style: 'normal',
+    ligatures: 'none',
+    installed: face,
+  };
+}
+
+const BLANK = 'Blank Spaces';
+let blank;
+/** A face that has only spaces, to draw them where the PDF's font cannot. */
+export function ensureBlankSpaces() {
+  blank ||= new FontFace(BLANK, `url(${import.meta.env.BASE_URL}fonts/${textFontFile()})`, {
+    unicodeRange: 'U+20, U+A0',
+  })
+    .load()
+    .then((face) => {
+      document.fonts.add(face);
+      return true;
+    })
+    .catch(() => {
+      blank = null;
+      return false;
+    });
+  return blank;
+}
+const spaces = new Map();
+let ruler;
+/**
+ * Some PDFs draw a space with a code their font has no glyph for: the page leaves it blank, but
+ * typed in a draft it shows a box, or takes no room. For such a run this gives the font families
+ * that draw its spaces blank, and the width to add to each, in units of the font size.
+ */
+export function blankSpaces(run) {
+  if (!run?.fontFamily || !run.widths) return null;
+  const known = [' ', '\u00a0'].filter((char) => run.widths.has(char));
+  if (!known.length) return null;
+  const width = run.widths.get(known[0]).width;
+  const key = `${run.fontFamily} ${run.fontWeight} ${run.fontStyle} ${known.join('')} ${width}`;
+  if (!spaces.has(key)) {
+    ruler ||= document.createElement('canvas').getContext('2d');
+    ruler.font = `${run.fontStyle || 'normal'} ${run.fontWeight || 'normal'} 100px ${run.fontFamily}`;
+    const wrong = known.some((char) => {
+      const drawn = ruler.measureText(char);
+      return (
+        drawn.actualBoundingBoxLeft + drawn.actualBoundingBoxRight > 1 ||
+        Math.abs(drawn.width - run.widths.get(char).width * 100) > 2
+      );
+    });
+    spaces.set(key, wrong);
+  }
+  if (!spaces.get(key)) return null;
+  ruler.font = `100px '${BLANK}'`;
+  return {
+    family: `'${BLANK}', ${run.fontFamily}`,
+    extra: width - ruler.measureText(' ').width / 100,
   };
 }
 

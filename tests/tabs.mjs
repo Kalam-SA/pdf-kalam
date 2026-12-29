@@ -159,13 +159,23 @@ step('Ctrl+W asks too, and closes only its tab');
 // A new tab, and combining into it.
 page = await pageOf(app, (await layout(app))[0].shown[0]);
 await page.getByRole('button', { name: 'Pestaña nueva', exact: true }).click();
-await showing(app, 'Sin título');
+await until('the start screen', async () => (await layout(app))[0].shown[0] === 'PDF Kalam');
 assert.equal((await layout(app))[0].tabs.length, 4);
-page = await pageOf(app, 'Sin título');
+page = app.windows().at(-1);
+await page.getByRole('heading', { name: 'PDF recientes' }).waitFor();
 await again(cuatro);
 await showing(app, 'cuatro');
-assert.equal((await layout(app))[0].tabs.length, 4, 'an empty tab is used');
-step('a new tab is empty, and the next PDF uses it');
+assert.equal((await layout(app))[0].tabs.length, 4, 'the start screen makes way');
+step('a new tab has the start screen, and the next PDF uses it');
+
+// A blank PDF asked for from a PDF gets a tab of its own.
+await pageOf(app, 'cuatro').then((one) => one.evaluate(() => globalThis.desktop.newTab(true)));
+await showing(app, 'Sin título');
+await press(app, 'W', 'control');
+await until('it closed', async () => (await layout(app))[0].tabs.length === 4);
+await again(cuatro);
+await showing(app, 'cuatro');
+step('a blank PDF opens in a tab of its own');
 
 // Moving a tab with unsaved changes to a window of its own.
 page = await pageOf(app, 'cuatro');

@@ -18,9 +18,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --chrome: #1d1d1d;
-    --chrome-line: #3a3a3a;
-    --doc-bg: #2f2f2f;
+    --chrome: #4a4b4c;
+    --chrome-line: #646567;
+    --doc-bg: #363738;
     --rail-active: #e8e8e8;
     --rail-active-ink: #111;
     --float-shadow: 0 1px 4px #0008, 0 0 0 1px #ffffff1c;
@@ -28,9 +28,9 @@
   }
 }
 :root[data-theme='dark'] {
-  --chrome: #1d1d1d;
-  --chrome-line: #3a3a3a;
-  --doc-bg: #2f2f2f;
+  --chrome: #4a4b4c;
+  --chrome-line: #646567;
+  --doc-bg: #363738;
   --rail-active: #e8e8e8;
   --rail-active-ink: #111;
   --float-shadow: 0 1px 4px #0008, 0 0 0 1px #ffffff1c;
@@ -334,6 +334,20 @@
 .right-rail .tab-count {
   top: -3px;
   right: -5px;
+}
+.right-rail .view-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--chrome-line);
+}
+.right-rail .view-btn {
+  width: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 7px;
 }
 .right-rail > .icon-btn {
   margin-top: auto;
@@ -2205,7 +2219,7 @@
   flex: 0 1 190px;
   min-width: 34px;
   height: 30px;
-  margin-bottom: 1px;
+  margin-bottom: 0.5px;
   padding-right: 4px;
   border-radius: 7px;
   color: var(--muted);
@@ -2269,5 +2283,15 @@
   min-width: 30px;
   min-height: 30px;
   height: 30px;
-  align-self: center;
+  /* In line with the names and crosses of the tabs, which stand on the bar's lower edge. */
+  margin-bottom: 0.5px;
+}
+.home .tab-strip :is(.other-tab, .new-tab) {
+  margin-bottom: 0;
+}
+@media (max-width: 760px) {
+  .tab-strip :is(.other-tab, .new-tab) {
+    align-self: center;
+    margin-bottom: 0;
+  }
 }

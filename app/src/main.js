@@ -3,6 +3,7 @@ import './desktop.js';
 import './style.css';
 import './shell/shell.css';
 import './glass-icons.css';
+import './shell/title-bar.css';
 import {
   el,
   icon,
@@ -739,7 +740,7 @@ async function openDocument(
   // A PDF that is not a file on disk (a new one, combined files) goes to a tab of its own too,
   // unless this one is still empty.
   if (hasTabs() && !path && editor && !editor.blank) {
-    if (readBytes === newBlankPdf) return void globalThis.desktop.newTab();
+    if (readBytes === newBlankPdf) return void globalThis.desktop.newTab(true);
     const bytes = await readBytes(new AbortController().signal);
     await call(globalThis.desktop.openDocument({ name, bytes, unsaved }));
     return false; // Not opened here, so there is nothing more to say here.
@@ -1476,10 +1477,11 @@ document.addEventListener('focusin', quietSkipLink);
 if (document.activeElement) quietSkipLink({ target: document.activeElement });
 syncThemeColor();
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', syncThemeColor);
-// Nobody has to sign in to work: the app opens straight into a blank PDF (or the library at
-// its own URL), and Puter is asked for a sign-in at the first action that needs the cloud.
+// The desktop program starts with the list of PDFs: a PDF is seldom made from nothing there. On
+// the web the app opens straight into a blank PDF (or the library at its own URL), and Puter is
+// asked for a sign-in at the first action that needs the cloud.
 async function start() {
-  if (location.hash === LIBRARY_HASH) {
+  if (hasTabs() || location.hash === LIBRARY_HASH) {
     showHome();
     return;
   }
@@ -1499,7 +1501,7 @@ const opening = (open) =>
     try {
       await open();
     } finally {
-      // The file took the place of the blank PDF a tab starts with: when it cannot be opened,
+      // The file took the place of what the tab had: when it cannot be opened,
       // the tab still needs something to show.
       if (!editor && !loading && !root.querySelector('.home')) showHome();
     }
@@ -1519,6 +1521,9 @@ const initPuter = async () => {
       items = Array.isArray(items) ? items : [items];
       if (items.length) opening(() => openDesktopItems(items));
     };
+    globalThis.desktop?.onNewDocument?.(() =>
+      opening(() => openDocument(newBlankPdf, 'Untitled.pdf')),
+    );
     globalThis.desktop?.onOpenDocument?.(({ name, bytes, unsaved }) =>
       opening(() => openDocument(async () => bytes, name, null, { unsaved })),
     );

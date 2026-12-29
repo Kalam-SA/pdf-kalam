@@ -34,33 +34,33 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --page: #101010;
-    --surface: #181818;
-    --surface-2: #222221;
-    --canvas: #0d0d0d;
+    --page: #3f4041;
+    --surface: #4a4b4c;
+    --surface-2: #58595b;
+    --canvas: #363738;
     --ink: #f5f5f2;
-    --muted: #aaa99f;
-    --border: #333330;
-    --strong: #555550;
-    --accent-text: #f08a55;
-    --wash: #3a2418;
-    --danger: #ff9090;
+    --muted: #cfd0d1;
+    --border: #646567;
+    --strong: #85868a;
+    --accent-text: #ffb58f;
+    --wash: #59493f;
+    --danger: #ffb4b0;
     --scrim: #000a;
   }
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #101010;
-  --surface: #181818;
-  --surface-2: #222221;
-  --canvas: #0d0d0d;
+  --page: #3f4041;
+  --surface: #4a4b4c;
+  --surface-2: #58595b;
+  --canvas: #363738;
   --ink: #f5f5f2;
-  --muted: #aaa99f;
-  --border: #333330;
-  --strong: #555550;
-  --accent-text: #f08a55;
-  --wash: #3a2418;
-  --danger: #ff9090;
+  --muted: #cfd0d1;
+  --border: #646567;
+  --strong: #85868a;
+  --accent-text: #ffb58f;
+  --wash: #59493f;
+  --danger: #ffb4b0;
   --scrim: #000a;
 }
 * {
@@ -3097,6 +3097,30 @@ kbd {
 .text-position-controls .btn {
   font-size: 11px;
   padding: 5px 7px;
+}
+/* PDF Kalam: the font of a text, and a note when it has to change. */
+.text-font-control label {
+  width: 100%;
+}
+.text-font-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 4px;
+  font-size: 12px;
+}
+.tool-options .text-font-select {
+  flex: 0 1 170px;
+  width: 170px;
+}
+.text-font-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
 }
 .text-move {
   touch-action: none;

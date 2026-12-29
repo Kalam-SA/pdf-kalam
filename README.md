@@ -22,6 +22,9 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
 - Los importes alineados a la derecha conservan su borde al editarlos.
 - Las tablas y los párrafos de los PDF hechos con «Microsoft Print to PDF» se editan por columnas y
   por párrafos enteros (`app/src/core/text-layout.js`).
+- El texto editado conserva su fuente: las letras que el PDF no lleva se toman de la misma fuente
+  instalada en el equipo, y se puede elegir cualquier otra (`app/src/core/installed-fonts.js`). Se
+  respeta el permiso de incrustación de cada fuente.
 - Los nombres largos de los certificados se escriben en varias líneas en la firma.
 - Firma con los certificados instalados en Windows, sin leer ni exportar su clave privada: la firma
   la hace Windows o el programa que custodia la clave (una tarjeta, Redtrust…). Se encarga
@@ -57,7 +60,9 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/spanish.mjs # español, OCR y firma con certificados ficticios (necesita openssl)
     node tests/windows-certificates.mjs # firma con certificados del almacén (en Linux, con mono)
     node tests/printing.mjs # ventana de impresión, con impresoras simuladas
+    node tests/fonts.mjs   # fuentes al editar texto
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
+    node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
     npm run dist       # genera el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.

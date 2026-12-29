@@ -40,7 +40,7 @@ import { appsButton } from './apps-panel.js';
 import { userMenuSlot } from './user-menu.js';
 import { createAttachmentsPanel, createLayersPanel } from './side-panels.js';
 import { createSignaturesPanel, createSignatureBar } from './signatures-panel.js';
-import { createTabStrip, recentFiles } from './tabs.js';
+import { createTabStrip, hasTabs, recentFiles } from './tabs.js';
 import { canUseInstalled, windowsTrust } from './installed-certificates.js';
 import { chooseDigitalId, signatureDetailsDialog } from './digital-id-dialog.js';
 import {
@@ -86,7 +86,17 @@ import {
   REVIEW_STATES,
 } from './core/annotations.js';
 import { COMMENT_KINDS } from './core/comments.js';
-import { ensureStyledFontFaces, cjkDraftFace, fallbackDraftFace } from './text-fonts.js';
+import {
+  blankSpaces,
+  ensureBlankSpaces,
+  ensureInstalledFace,
+  ensureStyledFontFaces,
+  cjkDraftFace,
+  fallbackDraftFace,
+  installedDraftFace,
+  loadInstalledFonts,
+} from './text-fonts.js';
+import { fontLabel, installedFontNames } from './core/installed-fonts.js';
 import {
   documentAccess,
   requireDocumentAccess,
@@ -283,7 +293,8 @@ export function createEditor({
     renderTask,
     textLayer,
     pageTextIndex,
-    scaleMode = 'fit',
+    // The desktop program opens a PDF with a whole page in sight; see also PAGE_DISPLAY_DEFAULT.
+    scaleMode = hasTabs() ? 'page' : 'fit',
     pendingZoom = null,
     zoom = 1;
   let pagePixelRatio = 1;
@@ -331,6 +342,7 @@ export function createEditor({
   let color = '#111111',
     stroke = 2,
     textSize = 16,
+    textFamily = null, // The installed font of new text; null is Noto Sans.
     textBold = false,
     textItalic = false,
     textUnderline = false,
@@ -701,8 +713,46 @@ export function createEditor({
       ? String(end)
       : (pendingZoom?.mode ?? scaleMode);
   }
+  /** How the pages are shown, in the rail under the panels: one or two at a time or scrolling,
+   *  and fitted whole or to the width. The View menu has the same choices, and more. */
+  const viewButton = (label, glyph, onClick, attrs) =>
+    iconButton(label, icon(glyph, 18), safe(onClick), { class: 'icon-btn view-btn', ...attrs });
+  const viewButtons = [
+    [
+      viewButton('Single page', 'view-single', () => setPageDisplay('single')),
+      () => ['single'].includes(pageDisplay()),
+    ],
+    [
+      viewButton('Two-page', 'view-two', () => setPageDisplay('two')),
+      () => ['two', 'two-continuous'].includes(pageDisplay()),
+    ],
+    [
+      viewButton('Scrolling', 'view-scroll', () => setPageDisplay('continuous')),
+      () => ['continuous', 'two-continuous'].includes(pageDisplay()),
+    ],
+    [viewButton('Fit page', 'view-page', () => setZoom('page')), () => scaleMode === 'page'],
+    [viewButton('Fit width', 'view-width', () => setZoom('fit')), () => scaleMode === 'fit'],
+  ];
+  const rotateButton = viewButton(
+    'Rotate page clockwise',
+    'view-rotate',
+    () => {
+      if (!busy) return pageAction(() => mutate((doc) => rotatePage(doc, pageIndex), null, 'assemble'))();
+    },
+    { 'data-permission': 'assemble' },
+  );
+  const viewControls = el(
+    'div',
+    { class: 'view-controls', role: 'group', 'aria-label': 'Page display' },
+    ...viewButtons.map(([button]) => button),
+    rotateButton,
+  );
+  function syncViewButtons() {
+    for (const [button, on] of viewButtons) button.setAttribute('aria-pressed', String(on()));
+  }
   /** Show the current scale mode in the menu, adding an entry for an unlisted zoom. */
   function syncZoomSelect() {
+    syncViewButtons();
     const listed = [...zoomSelect.options].some(
       (option) => !option.dataset.custom && option.value === scaleMode,
     );
@@ -1769,11 +1819,12 @@ export function createEditor({
   const decorationChanged = (edit) =>
     edit.underline !== Boolean(edit.run?.underline) ||
     edit.strikethrough !== Boolean(edit.run?.strikethrough);
-  /** Whether a draft's bold or italic differs from what its text had. */
+  /** Whether a draft's font, bold or italic differs from what its text had. */
   const styleChanged = (edit) =>
-    edit.run
+    Boolean(edit.family) ||
+    (edit.run
       ? edit.bold !== edit.original.bold || edit.italic !== edit.original.italic
-      : edit.bold || edit.italic;
+      : edit.bold || edit.italic);
   /**
    * The face a draft is previewed and measured with; the text's own unless the style changed.
    * `value`, the draft's text, is passed when faces are chosen for each of its runs: reading it
@@ -1783,21 +1834,33 @@ export function createEditor({
     const bold = edit.run && edit.bold === edit.original.bold ? isBoldRun(run) : edit.bold;
     const italic =
       edit.run && edit.italic === edit.original.italic ? isItalicRun(run) : edit.italic;
+    const own = edit.run && !styleChanged(edit);
+    const installed =
+      !(own && edit.run.parts) &&
+      installedDraftFace(
+        run,
+        value,
+        own ? undefined : { family: edit.family, variant: textVariant(bold, italic) },
+      );
+    if (installed) return installed;
     const cjk = cjkDraftFace(
       run,
       value,
       !edit.run || styleChanged(edit) ? textVariant(bold, italic) : undefined,
     );
     if (cjk) return cjk;
-    if (edit.run && !styleChanged(edit))
-      return (
-        (!edit.run.parts && fallbackDraftFace(edit.run, value)) || {
-          weight: edit.run?.fontWeight || 'normal',
-          style: edit.run?.fontStyle || 'normal',
-          family: edit.run?.fontFamily || null,
-          ligatures: edit.run?.fontVariantLigatures || 'normal',
-        }
-      );
+    if (edit.run && !styleChanged(edit)) {
+      const fallback = !edit.run.parts && fallbackDraftFace(edit.run, value);
+      if (fallback) return fallback;
+      const blank = edit.run.parts ? null : blankSpaces(edit.run);
+      return {
+        weight: edit.run?.fontWeight || 'normal',
+        style: edit.run?.fontStyle || 'normal',
+        family: blank?.family || edit.run?.fontFamily || null,
+        ligatures: edit.run?.fontVariantLigatures || 'normal',
+        blank,
+      };
+    }
     return {
       weight: bold ? 'bold' : 'normal',
       style: italic ? 'italic' : 'normal',
@@ -1820,15 +1883,26 @@ export function createEditor({
     return Promise.all([...weights].map((weight) => ensureStyledFontFaces(weight, text)));
   }
   /**
-   * Load the Noto Sans faces a draft previews in for characters its own font lacks, and lay it
-   * out again once each has loaded: until then the browser measures a stand-in face.
+   * Load the installed and Noto Sans faces a draft previews in, and lay it out again once each
+   * has loaded: until then the browser measures a stand-in face.
    */
-  function loadFallbackFaces(edit, variants) {
-    for (const variant of new Set(variants)) {
-      if (edit.fallbackFaces?.has(variant)) continue;
-      (edit.fallbackFaces ||= new Set()).add(variant);
-      ensureStyledFontFaces(variant).then((loaded) => {
-        if (loaded && textEdit === edit) layoutTextEdit();
+  function loadFallbackFaces(edit, faces) {
+    for (const key of new Set(
+      faces.map((face) => face.installed || face.variant || (face.blank && 'blank')),
+    )) {
+      if (!key || edit.fallbackFaces?.has(key)) continue;
+      (edit.fallbackFaces ||= new Set()).add(key);
+      const load =
+        key === 'blank'
+          ? ensureBlankSpaces()
+          : typeof key === 'string'
+            ? ensureStyledFontFaces(key)
+            : ensureInstalledFace(key);
+      load.then(() => {
+        // A font that cannot be used gives way to another, so this lays out again either way.
+        if (textEdit !== edit) return;
+        applyDraftStyle(edit);
+        layoutTextEdit();
       });
     }
   }
@@ -1843,6 +1917,7 @@ export function createEditor({
       Promise.all(
         (edit.run?.parts || [edit.run]).map((run) => {
           const face = draftFace(edit, run, value);
+          if (face.installed) return ensureInstalledFace(face.installed);
           return ensureStyledFontFaces(
             textVariant(face.weight === 'bold', face.style === 'italic'),
             value,
@@ -1877,6 +1952,8 @@ export function createEditor({
       String(edit ? edit.strikethrough : textStrikethrough),
     );
     const textOptions = tool === 'text' || !!edit;
+    fontInput.hidden = !textOptions;
+    syncFonts();
     boldButton.hidden =
       italicButton.hidden =
       underlineButton.hidden =
@@ -1904,6 +1981,57 @@ export function createEditor({
       layoutTextEdit();
       updateStatus();
     }
+  }
+  // PDF Kalam: the same choice of font as in the text's panel, beside its size.
+  const fontInput = el('select', {
+    'aria-label': 'Text font',
+    title: 'Text font',
+    class: 'text-font-select',
+    hidden: true,
+    onchange: (e) => chooseFont(e.target.value || null),
+  });
+  let fontsShown;
+  /** Fill a list with the installed fonts; its first choice is the font the text already has. */
+  function fillFonts(field, edit) {
+    const runs = (edit?.run?.parts || [edit?.run]).filter(
+      (run) => run && (run.text || !edit.run.parts),
+    );
+    const own = [...new Set(runs.map((run) => fontLabel(run.fontName)))];
+    const names = installedFontNames();
+    field.replaceChildren(
+      el(
+        'option',
+        { value: '' },
+        !edit?.run ? 'Noto Sans' : own.length > 1 ? 'Several fonts' : own[0] || 'Document font',
+      ),
+      ...(names.length ? [el('hr')] : []),
+      ...names.map((name) => el('option', { value: name }, name)),
+    );
+    const family = edit ? edit.family : textFamily;
+    field.value = names.includes(family) ? family : '';
+  }
+  function chooseFont(family) {
+    const edit = textEdit;
+    // New text keeps the font for the next one; an edited text keeps its own.
+    if (!edit?.run) textFamily = family;
+    if (edit) {
+      edit.family = family;
+      edit.error.hidden = true;
+      edit.fontControl.field.value = family || '';
+      applyDraftStyle(edit);
+      layoutTextEdit();
+      updateStatus();
+    }
+    fontInput.value = family || '';
+  }
+  function syncFonts() {
+    if (fontInput.hidden || fontsShown === (textEdit || textFamily)) return;
+    fontsShown = textEdit || textFamily;
+    fillFonts(fontInput, textEdit);
+    if (!installedFontNames().length)
+      loadInstalledFonts().then((loaded) => {
+        if (loaded) fillFonts(fontInput, textEdit);
+      });
   }
   const boldButton = iconButton('Bold', 'Bold', () => toggleTextStyle('bold'), {
     class: 'icon-btn style-toggle',
@@ -2132,6 +2260,7 @@ export function createEditor({
     { class: 'tool-options', hidden: true },
     colorInput,
     widthInput,
+    fontInput,
     sizeInput,
     boldButton,
     italicButton,
@@ -2756,7 +2885,7 @@ export function createEditor({
         ),
       ),
       // The rail comes first in the keyboard order, so a tab leads straight into its panel.
-      el('nav', { class: 'right-rail', 'aria-label': 'Panels' }, sidebarTabs, pagesButton),
+      el('nav', { class: 'right-rail', 'aria-label': 'Panels' }, sidebarTabs, viewControls, pagesButton),
       sidebar,
       accessibleText,
     ),
@@ -3859,6 +3988,7 @@ export function createEditor({
   // Scrolling through every page or one page (or spread) at a time, single pages or two side
   // by side; remembered on this device.
   const PAGE_DISPLAY_KEY = 'pdf-editor:page-display';
+  const PAGE_DISPLAY_DEFAULT = hasTabs() ? 'single' : 'continuous';
   const PAGE_DISPLAYS = {
     continuous: { continuous: true, twoUp: false },
     single: { continuous: false, twoUp: false },
@@ -3875,9 +4005,10 @@ export function createEditor({
     const choice = PAGE_DISPLAYS[display] || PAGE_DISPLAYS.continuous;
     stack.setTwoUp(choice.twoUp);
     stack.setContinuous(choice.continuous);
+    syncViewButtons();
     if (remember)
       try {
-        if (display === 'continuous') localStorage.removeItem(PAGE_DISPLAY_KEY);
+        if (display === PAGE_DISPLAY_DEFAULT) localStorage.removeItem(PAGE_DISPLAY_KEY);
         else localStorage.setItem(PAGE_DISPLAY_KEY, display);
       } catch {
         /* The preference is optional. */
@@ -3907,7 +4038,7 @@ export function createEditor({
   }
   try {
     const stored = localStorage.getItem(PAGE_DISPLAY_KEY);
-    if (PAGE_DISPLAYS[stored]) setPageDisplay(stored, { remember: false });
+    setPageDisplay(PAGE_DISPLAYS[stored] ? stored : PAGE_DISPLAY_DEFAULT, { remember: false });
     if (localStorage.getItem(COVER_PAGE_KEY)) setCoverPage(true, { remember: false });
   } catch {
     /* The preference is optional. */
@@ -5863,6 +5994,42 @@ export function createEditor({
       },
     };
   }
+  /**
+   * PDF Kalam: the font of the text, among those installed on the computer. The first choice
+   * keeps what the text has. A note says when the text cannot be written in its own font.
+   */
+  function textFontControl(edit) {
+    const field = el('select', {
+      'aria-label': 'Font',
+      class: 'text-font-select',
+      onchange: () => textEdit === edit && chooseFont(field.value || null),
+    });
+    fillFonts(field, edit);
+    edit.family = field.value || null;
+    const note = el('p', {
+      class: 'text-font-note',
+      role: 'status',
+      hidden: true,
+    });
+    return {
+      field,
+      root: el(
+        'div',
+        { class: 'text-position-controls text-font-control' },
+        el('label', {}, 'Font', field),
+        note,
+      ),
+      /** `faces` are those the draft is shown in. */
+      sync(faces) {
+        const replaced =
+          edit.run && !edit.family && faces.some((face) => /Noto Sans Styled/.test(face.family));
+        note.hidden = !replaced;
+        if (replaced)
+          note.textContent =
+            'The font of this text is not installed on this computer, or lacks some letter, so the text will be written in Noto Sans. You can choose another font.';
+      },
+    };
+  }
   async function checkpointText(edit) {
     // Typing remains one native undo session. Object drags are individual document edits.
     if (textEdit !== edit || edit.editing || !pendingTextEdit()) return;
@@ -6182,6 +6349,7 @@ export function createEditor({
           ...(edit.italic !== edit.original.italic && { italic: edit.italic }),
         }
       : undefined;
+    const fontFamily = edit.family || undefined;
     const flow = apply && paragraphChanged ? edit.input.exportLayout() : null;
     if (flow) {
       value = drawnText(edit, flow.text);
@@ -6230,6 +6398,7 @@ export function createEditor({
               size: edit.size,
               segments,
               fontStyle,
+              fontFamily,
             });
             offset = offset.map((n, i) => n + shift[i]);
           }
@@ -6251,6 +6420,7 @@ export function createEditor({
                 hex: edit.hex,
                 offset,
                 fontStyle,
+                fontFamily,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
               })
@@ -6261,6 +6431,7 @@ export function createEditor({
                 hex: edit.hex,
                 rotation: edit.rotation,
                 variant: textVariant(edit.bold, edit.italic),
+                family: edit.family,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
               });
@@ -6326,6 +6497,7 @@ export function createEditor({
     if (finishingText) await finishingText;
     if (busy || !pageReady || destroyed || version !== textSelectionVersion) return;
     await finishDrafts();
+    await loadInstalledFonts();
     if (destroyed || version !== textSelectionVersion || !['select', 'text'].includes(tool)) return;
     pageImages.close();
     annotationLayer.clear();
@@ -6443,6 +6615,7 @@ export function createEditor({
       size: run?.state.size || textSize / viewport.userUnit,
       hex: run ? textColor(run) : color,
       rotation: viewport.rotation,
+      family: run ? null : textFamily,
       bold: run ? runStyle(run, isBoldRun) : textBold,
       italic: run ? runStyle(run, isItalicRun) : textItalic,
       underline: run ? Boolean(run.underline) : textUnderline,
@@ -6456,7 +6629,8 @@ export function createEditor({
     applyDraftStyle(edit);
     syncStyleButtons();
     edit.sizeControl = textSizeControl(edit);
-    panel.prepend(edit.sizeControl.root);
+    edit.fontControl = textFontControl(edit);
+    panel.prepend(edit.fontControl.root, edit.sizeControl.root);
     if (run?.paragraph) {
       edit.widthScale =
         Math.hypot(run.transform[0], run.transform[1]) /
@@ -6597,9 +6771,10 @@ export function createEditor({
       const scale = box.size / edit.size;
       const letterSpacing = `${edit.run.state.charSpacing * scale}px`;
       const wordSpacing = `${
-        !styleChanged(edit) && edit.run.widths.get(' ')?.space
+        (face.blank?.extra || 0) * box.size +
+        (!styleChanged(edit) && edit.run.widths.get(' ')?.space
           ? edit.run.state.wordSpacing * scale
-          : 0
+          : 0)
       }px`;
       Object.assign(edit.input.style, { letterSpacing, wordSpacing });
       Object.assign(measure, { letterSpacing, wordSpacing });
@@ -6675,7 +6850,8 @@ export function createEditor({
         box.size,
         styleChanged(edit) ? (run) => draftFace(edit, run, value) : undefined,
       ) || [];
-    loadFallbackFaces(edit, face.variant ? [...fallbacks, face.variant] : fallbacks);
+    loadFallbackFaces(edit, [...fallbacks, face]);
+    edit.fontControl?.sync([...fallbacks, face]);
     const richLayout = edit.input.measureLayout?.();
     if (richLayout) {
       const shift = box.size * edit.run.ascent - richLayout.baseline;
@@ -14834,6 +15010,43 @@ export function createEditor({
       wheelZooming = true;
       safe(() => setZoom(next, { x: e.clientX, y: e.clientY }))().finally(() => {
         wheelZooming = false;
+      });
+    },
+    { passive: false },
+  );
+  // One page (or pair) at a time, the wheel turns the page once there is no more of it to
+  // scroll, as in other PDF readers: a page that fits the window has nothing to scroll at all.
+  let turnDistance = 0,
+    turnedAt = 0;
+  workspace.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || !pdf || stack.continuous || !e.deltaY) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const down = e.deltaY > 0;
+      const { scrollTop, scrollHeight, clientHeight } = workspace;
+      const more = down ? scrollTop + clientHeight < scrollHeight - 2 : scrollTop > 2;
+      if (more) {
+        turnDistance = 0;
+        // The rest of the movement that reached the edge does not turn the page as well.
+        turnedAt = e.timeStamp;
+        return;
+      }
+      e.preventDefault();
+      if (textEdit || noteEdit || gesture || busy) return;
+      if (e.timeStamp - turnedAt < 180) return;
+      if (turnDistance > 0 !== down) turnDistance = 0;
+      // A notch of a mouse wheel turns one page; a trackpad's small steps add up to one.
+      turnDistance += e.deltaMode === 0 ? e.deltaY : e.deltaY * 40;
+      if (Math.abs(turnDistance) < 50) return;
+      turnDistance = 0;
+      turnedAt = e.timeStamp;
+      const from = clampPageIndex(pendingNavigation?.index ?? pageIndex);
+      if (down ? from >= pageCount - 1 : from <= 0) return;
+      Promise.resolve(navigateBy(down ? 1 : -1)).then((moved) => {
+        if (!moved || down || destroyed || stack.continuous) return;
+        workspace.scrollTop = workspace.scrollHeight;
+        stack.quiet();
       });
     },
     { passive: false },
