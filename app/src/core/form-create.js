@@ -8,7 +8,7 @@
  *
  * Every rectangle is `{ x, y, width, height }` in the user space of the unrotated page.
  */
-import { t } from '../i18n/index.js';
+import { language, t } from '../i18n/index.js';
 import {
   PDFArray,
   PDFButton,
@@ -685,11 +685,13 @@ const EMAIL_CHECK =
   'if (event.value && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(event.value)) ' +
   '{ app.alert("Enter a valid email address."); event.rc = false; }';
 const SPECIAL = { zip: 0, zip4: 1, phone: 2, ssn: 3 };
+/** PDF Kalam: new date fields put the day first when the program is in Spanish. */
+const DATE_PATTERN = language === 'es' ? 'dd/mm/yyyy' : 'mm/dd/yyyy';
 /**
  * Acrobat's own format scripts (AFNumber_, AFPercent_, AFDate_, AFSpecial_), which Acrobat
  * shows in its Format tab. Readers without JavaScript simply accept any text.
  */
-function setFormat(doc, dict, { format, decimals = 2, dateFormat: pattern = 'mm/dd/yyyy' }) {
+function setFormat(doc, dict, { format, decimals = 2, dateFormat: pattern = DATE_PATTERN }) {
   // A script written by hand elsewhere stays as it is unless a format replaces it.
   if (format === 'custom' || format === 'special') return;
   const actions =
@@ -1111,7 +1113,7 @@ function applyFieldProps(doc, field, props) {
  * borderWidth, textColor, font (a FORM_FONTS name), fontSize (0 or 'auto' fits the box).
  * text/date: multiline, password, comb + maxLength, alignment, defaultValue, spellcheck,
  *   scroll, format (number | percent | date | zip | zip4 | phone | ssn | email | none),
- *   decimals, dateFormat (date fields default to "mm/dd/yyyy").
+ *   decimals, dateFormat (date fields default to "mm/dd/yyyy", or "dd/mm/yyyy" in Spanish).
  * checkbox: exportValue ('Yes'), checked, style (check | cross | circle | square | star |
  *   diamond). radio: the same; an existing radio group name adds this button to the group.
  * dropdown/listbox: options (strings or { value, label }), defaultValue (array for multiple),

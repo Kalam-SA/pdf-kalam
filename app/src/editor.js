@@ -841,8 +841,16 @@ export function createEditor({
     role: 'tabpanel',
     'aria-labelledby': 'sidebar-tab-pages',
   });
-  // The outline (bookmarks) shares the panel with the pages when the PDF has one.
+  // The outline (bookmarks) shares the panel with the pages.
+  const renameBookmarkDialog = (entry) =>
+    pageDialog(async () => {
+      requireAccess('assemble');
+      const title = await promptText('Rename bookmark', 'Bookmark name', entry.title);
+      if (title == null || destroyed) return;
+      await mutate((doc) => renameBookmark(doc, entry.path, title), 'Bookmark renamed.', 'assemble');
+    })();
   const outline = createOutlinePanel({
+    onRename: (entry) => renameBookmarkDialog(entry),
     onNavigate: (index, target) => {
       if (window.matchMedia('(max-width: 760px)').matches) hideSidebar();
       showDestination(target || { page: index, left: null, top: null });
@@ -859,15 +867,7 @@ export function createEditor({
             label: 'Rename bookmark…',
             icon: 'Pencil',
             disabled: busy,
-            onSelect: pageDialog(async () => {
-              const title = await promptText('Rename bookmark', 'Bookmark name', entry.title);
-              if (title == null || destroyed) return;
-              await mutate(
-                (doc) => renameBookmark(doc, entry.path, title),
-                'Bookmark renamed.',
-                'assemble',
-              );
-            }),
+            onSelect: () => renameBookmarkDialog(entry),
           },
           {
             permission: 'assemble',
@@ -881,10 +881,20 @@ export function createEditor({
         ],
       }),
   });
-  outline.el.id = 'sidebar-panel-outline';
-  outline.el.setAttribute('role', 'tabpanel');
-  outline.el.setAttribute('aria-labelledby', 'sidebar-tab-outline');
-  outline.el.hidden = true;
+  const outlinePanel = el(
+    'div',
+    {
+      class: 'outline-panel',
+      id: 'sidebar-panel-outline',
+      role: 'tabpanel',
+      'aria-labelledby': 'sidebar-tab-outline',
+      hidden: true,
+    },
+    button('Add bookmark', 'Bookmark', () => bookmarkDialog(pageIndex)(), 'btn outline-add', {
+      'data-permission': 'assemble',
+    }),
+    outline.el,
+  );
   // Every note and markup in the PDF, listed by page; choosing one opens or selects it.
   let revealComment = null;
   const comments = createCommentsPanel({
@@ -1274,7 +1284,7 @@ export function createEditor({
   function showSidebarTab(id) {
     sidebarTab = id;
     thumbnails.hidden = id !== 'pages';
-    outline.el.hidden = id !== 'outline';
+    outlinePanel.hidden = id !== 'outline';
     comments.el.hidden = id !== 'comments';
     attachments.el.hidden = id !== 'attachments';
     layers.el.hidden = id !== 'layers';
@@ -1375,7 +1385,7 @@ export function createEditor({
     { id: 'page-sidebar', class: 'page-sidebar', 'aria-label': 'Pages panel' },
     el('div', { class: 'sidebar-head' }, sidebarTitle, sidebarClose),
     thumbnails,
-    outline.el,
+    outlinePanel,
     comments.el,
     attachments.el,
     layers.el,
@@ -1678,7 +1688,7 @@ export function createEditor({
       mutate((doc) => rotatePages(doc, indices, delta), null, 'assemble'),
     ),
     remove: safe((indices) => deletePages(indices)),
-    extract: safe((indices) => extractToDownload(indices)),
+    extract: safe((indices) => extractDialog(indices)),
     duplicate: safe((indices) =>
       mutate(
         async (doc) => {
@@ -1785,11 +1795,20 @@ export function createEditor({
     oninput: (e) => {
       color = e.target.value;
       toolColors[colorGroup()] = color;
+      // The bar's color is the open note's too: a note being written took the one before.
+      if (tool === 'note' && noteEdit && !noteEdit.color.disabled) {
+        noteEdit.color.value = color;
+        updateStatus();
+      }
       if (textEdit) {
         textEdit.hex = color;
         layoutTextEdit();
         updateStatus();
       }
+    },
+    onchange: () => {
+      const entry = tool === 'note' && noteEdit?.entry;
+      if (entry) safe(() => applyNoteColor(entry))();
     },
   });
   const widthInput = el(
@@ -1979,6 +1998,7 @@ export function createEditor({
       underlineButton.hidden =
       strikethroughButton.hidden =
         !textOptions;
+    textLinkButton.hidden = !edit;
     // Text boxes and callouts take a size too; drawings and shapes, comments too, a width.
     sizeInput.hidden = !textOptions && !['textbox', 'callout'].includes(tool);
     widthInput.hidden = !['shape', 'ink', 'cshape', 'pencil'].includes(tool);
@@ -2078,6 +2098,14 @@ export function createEditor({
       hidden: true,
     },
   );
+  // PDF Kalam: a link over the words selected in the text being typed or edited, or over all of it.
+  const textLinkButton = iconButton('Link…', 'Link', safe(linkText), {
+    class: 'icon-btn style-toggle',
+    'data-permission': 'annotate',
+    hidden: true,
+  });
+  // The words stay selected while the button is pressed.
+  textLinkButton.addEventListener('pointerdown', (e) => e.preventDefault());
   const SHAPE_HINTS = {
     rectangle: 'Drag to draw a rectangle. Hold Shift for a square.',
     ellipse: 'Drag to draw an ellipse. Hold Shift for a circle.',
@@ -2286,6 +2314,7 @@ export function createEditor({
     italicButton,
     underlineButton,
     strikethroughButton,
+    textLinkButton,
     shapeSelect,
     commentShape,
     measureMode,
@@ -3185,15 +3214,11 @@ export function createEditor({
       const isCurrent = () => !destroyed && pdf === next;
       outline.load(next, { isCurrent }).then((hasOutline) => {
         if (destroyed || pdf !== next) return;
-        sidebarTabs.querySelector('[data-tab="outline"]').hidden = !hasOutline;
-        if (!hasOutline && sidebarTab === 'outline') {
-          // The last bookmark removed takes the tab and the focus with it; the keyboard goes
-          // on from the Pages tab that takes its place rather than from the top of the app.
-          const lost = !document.activeElement || document.activeElement === document.body;
-          showSidebarTab('pages');
-          if (lost && !editorRoot.classList.contains('hide-pages'))
-            sidebarTabs.querySelector('[data-tab="pages"]').focus({ preventScroll: true });
-        }
+        // PDF Kalam: the panel stays without bookmarks, since they are added from it. The last
+        // one removed took the focus with it; the keyboard goes on from the panel's tab.
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (!hasOutline && lost && sidebarTab === 'outline' && !editorRoot.classList.contains('hide-pages'))
+          sidebarTabs.querySelector('[data-tab="outline"]').focus({ preventScroll: true });
         if (hasOutline) outline.setCurrent(pageIndex);
       });
       loadAttachments(next);
@@ -5449,6 +5474,88 @@ export function createEditor({
     await mutate((doc) => addLink(doc, page, { rect, ...choice }), 'Link added.', 'annotate');
     if (!destroyed && tool === 'link') await setTool('select');
   }
+  /** Where the words selected in the text being edited are, or all of them: a box per line. */
+  function textLinkParts({ input }) {
+    const range = document.createRange();
+    let copy = null;
+    if (input.tagName === 'TEXTAREA') {
+      // A text field does not say where its words are; a copy laid out like it does.
+      const { selectionStart: from, selectionEnd: to, value } = input;
+      copy = el('div', { 'aria-hidden': 'true' }, value);
+      const style = getComputedStyle(input);
+      for (const key of style) copy.style.setProperty(key, style.getPropertyValue(key));
+      Object.assign(copy.style, {
+        position: 'absolute',
+        visibility: 'hidden',
+        overflowWrap: 'break-word',
+        whiteSpace: input.getAttribute('wrap') === 'off' ? 'pre' : 'pre-wrap',
+      });
+      input.after(copy);
+      range.setStart(copy.firstChild ?? copy, from === to ? 0 : from);
+      range.setEnd(copy.firstChild ?? copy, from === to ? value.length : to);
+    } else {
+      const selection = getSelection();
+      const own = selection.rangeCount && !selection.isCollapsed && selection.getRangeAt(0);
+      if (own && input.contains(own.commonAncestorContainer)) {
+        range.setStart(own.startContainer, own.startOffset);
+        range.setEnd(own.endContainer, own.endOffset);
+      } else range.selectNodeContents(input);
+    }
+    const sheet = paper.getBoundingClientRect();
+    const lines = [];
+    for (const box of range.getClientRects()) {
+      if (box.width < 0.5 || box.height < 0.5) continue;
+      const line = lines.find(
+        (one) => Math.min(one.bottom, box.bottom) - Math.max(one.top, box.top) > 0.5 * box.height,
+      );
+      if (line) {
+        line.left = Math.min(line.left, box.left);
+        line.right = Math.max(line.right, box.right);
+        line.top = Math.min(line.top, box.top);
+        line.bottom = Math.max(line.bottom, box.bottom);
+      } else lines.push({ left: box.left, right: box.right, top: box.top, bottom: box.bottom });
+    }
+    copy?.remove();
+    return lines.map(({ left, right, top, bottom }) =>
+      normalizeRect(
+        pdfPoint({ x: left - sheet.left, y: top - sheet.top }),
+        pdfPoint({ x: right - sheet.left, y: bottom - sheet.top }),
+      ),
+    );
+  }
+  async function linkText() {
+    const edit = textEdit;
+    if (!edit || busy) return;
+    requireAccess('annotate');
+    const parts = edit.input.value.trim() ? textLinkParts(edit) : [];
+    if (!parts.length) throw new Error('Type the text first, and then add its link.');
+    const middle = ([x1, y1, x2, y2]) => [(x1 + x2) / 2, (y1 + y2) / 2];
+    // Words with a link already: that one is changed or removed.
+    const existing = links.find((link) => {
+      if (!link.rect || link.readOnly || link.locked) return false;
+      const [x, y] = middle(link.rect);
+      return parts.some(
+        (part) => {
+          const [px, py] = [part.x + part.width / 2, part.y + part.height / 2];
+          const [x1, y1, x2, y2] = link.rect;
+          return (
+            (x > part.x && x < part.x + part.width && y > part.y && y < part.y + part.height) ||
+            (px > x1 && px < x2 && py > y1 && py < y2)
+          );
+        },
+      );
+    });
+    if (existing) {
+      const at = links.indexOf(existing);
+      await finishTextEdit();
+      const link = links.find(({ id }) => id === existing.id) ?? links[at];
+      return link && editLink(link);
+    }
+    const choice = await linkDialog();
+    if (!choice || destroyed || textEdit !== edit) return;
+    edit.link = { parts, ...choice };
+    await finishTextEdit();
+  }
   let editingLink = null;
   async function editLink(link) {
     const sourcePage = pageIndex;
@@ -6422,6 +6529,12 @@ export function createEditor({
             });
             offset = offset.map((n, i) => n + shift[i]);
           }
+          // A link goes in with the text, as one step to undo.
+          const linked = (saved) => {
+            if (!edit.link) return saved;
+            addLink(doc, edit.page, edit.link);
+            return undefined;
+          };
           return edit.run
             ? replaceTextGroup(doc, edit.page, edit.run, value, {
                 segments,
@@ -6443,7 +6556,7 @@ export function createEditor({
                 fontFamily,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
-              })
+              }).then(linked)
             : addText(doc, edit.page, {
                 text: value,
                 ...edit.point,
@@ -6454,14 +6567,15 @@ export function createEditor({
                 family: edit.family,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
-              });
+              }).then(linked);
         },
-        null,
-        'edit',
+        edit.link ? 'Link added.' : null,
+        edit.link ? ['edit', 'annotate'] : 'edit',
         { retainScale: properties.switching },
       );
     } catch (error) {
       textEdit = edit;
+      edit.link = null;
       edit.input.inert = edit.panel.inert = edit.handles.inert = false;
       syncStyleButtons();
       if (!edit.background) startTextPreview(edit);
@@ -7448,6 +7562,12 @@ export function createEditor({
       type: 'color',
       value: entry?.hex || toolColors.note,
       'aria-label': 'Note color',
+      oninput: () => {
+        syncNoteColor();
+        updateStatus();
+      },
+      // A note already on the page shows its new color there at once, not when it is closed.
+      onchange: () => entry && safe(() => applyNoteColor(entry))(),
     });
     const when = entry?.modified?.toLocaleString(undefined, {
       dateStyle: 'medium',
@@ -7534,8 +7654,25 @@ export function createEditor({
     };
     properties.show('note', entry ? 'Note' : 'New note', panel);
     renderNoteTargets();
+    syncNoteColor();
     if (canFocus()) textarea.focus({ preventScroll: true });
     updateStatus();
+  }
+  /** The Note tool's bar shows the open note's color, or else the one the next note takes. */
+  function syncNoteColor() {
+    if (tool !== 'note') return;
+    color = colorInput.value = noteEdit?.color.value ?? toolColors.note;
+  }
+  /** Save the open note with its new color, and leave it open. */
+  async function applyNoteColor(entry) {
+    if (noteEdit?.entry !== entry || !pendingNoteEdit()) return;
+    const ordinal = notes.findIndex((note) => note.id === entry.id);
+    await finishNoteEdit();
+    const again = notes.find((note) => note.id === entry.id) || notes[ordinal];
+    if (!again || destroyed || noteEdit || !['select', 'note'].includes(tool)) return;
+    await openNoteEditor({ entry: again, canFocus: () => false });
+    if (document.activeElement === document.body || document.activeElement === overlay)
+      noteEdit?.color.focus({ preventScroll: true });
   }
   /**
    * Reply to the open note or set its status: the note's own edit is saved first, and the
@@ -7561,6 +7698,7 @@ export function createEditor({
     noteEdit = null;
     open.panel.remove();
     properties.clear('note');
+    syncNoteColor();
     renderNoteTargets();
     updateStatus();
   }
@@ -7625,6 +7763,7 @@ export function createEditor({
     edit.panel.remove();
     properties.clear('note');
     if (!remove) toolColors.note = hex;
+    syncNoteColor();
     returnFocus();
   }
   /**
@@ -8489,14 +8628,14 @@ export function createEditor({
                 permission: 'edit',
                 hint: 'Including page and Bates numbers',
                 disabled: noDocument(),
-                onSelect: () => safe(() => removeMarks(['Header', 'Footer']))(),
+                onSelect: () => pageDialog(() => removeMarksDialog(['Header', 'Footer']))(),
               },
               {
                 label: 'Remove watermarks',
                 icon: 'remove-watermark',
                 permission: 'edit',
                 disabled: noDocument(),
-                onSelect: () => safe(() => removeMarks(['Watermark']))(),
+                onSelect: () => pageDialog(() => removeMarksDialog(['Watermark']))(),
               },
             ],
           },
@@ -9174,7 +9313,7 @@ export function createEditor({
         label: 'Extract pages',
         group: 'Create & Edit',
         permission: 'copy',
-        run: () => pageDialog(extractDialog)(),
+        run: () => pageDialog(() => extractDialog())(),
       },
       {
         id: 'insert-pages',
@@ -9628,7 +9767,6 @@ export function createEditor({
       {
         label: 'Outline panel',
         checked: !editorRoot.classList.contains('hide-pages') && sidebarTab === 'outline',
-        disabled: !outline.hasItems,
         onSelect: safe(async () => {
           const shown = !editorRoot.classList.contains('hide-pages');
           if (shown && sidebarTab === 'outline') return toggleSidebar(false);
@@ -9682,6 +9820,30 @@ export function createEditor({
   function afterInsert(index, count = 1) {
     if (index === pageIndex) pageIndex = index + 1;
     else if (index < pageIndex) pageIndex += count;
+  }
+  /** Asks for a name, and adds a bookmark to the page at `index`. */
+  function bookmarkDialog(index) {
+    return pageDialog(async () => {
+      requireAccess('assemble');
+      const title = await promptText('Add bookmark', 'Bookmark name', `Page ${index + 1}`);
+      if (title == null || destroyed) return;
+      let added = false;
+      await mutate(
+        (doc) => {
+          addBookmark(doc, { title, pageIndex: index });
+          added = true;
+        },
+        'Bookmark added. Find it in the Outline tab.',
+        'assemble',
+      );
+      if (!added || destroyed || editorRoot.classList.contains('hide-pages')) return;
+      // The thumbnail whose menu added the bookmark goes with its panel; the Outline tab
+      // takes the focus instead of the page body.
+      const fromThumbnail = thumbnails.contains(document.activeElement);
+      showSidebarTab('outline');
+      if (fromThumbnail)
+        sidebarTabs.querySelector('[data-tab="outline"]').focus({ preventScroll: true });
+    });
   }
   function pageItems(index = pageIndex) {
     const count = pdf?.numPages || 1;
@@ -9742,27 +9904,7 @@ export function createEditor({
         label: 'Add bookmark for this page…',
         icon: 'Bookmark',
         disabled: busy,
-        onSelect: pageDialog(async () => {
-          const title = await promptText('Add bookmark', 'Bookmark name', `Page ${index + 1}`);
-          if (title == null || destroyed) return;
-          let added = false;
-          await mutate(
-            (doc) => {
-              addBookmark(doc, { title, pageIndex: index });
-              added = true;
-            },
-            'Bookmark added. Find it in the Outline tab.',
-            'assemble',
-          );
-          if (!added || destroyed || editorRoot.classList.contains('hide-pages')) return;
-          // The thumbnail whose menu added the bookmark goes with its panel; the Outline tab,
-          // there now that the PDF has a bookmark, takes the focus instead of the page body.
-          const fromThumbnail = thumbnails.contains(document.activeElement);
-          showSidebarTab('outline');
-          const tab = sidebarTabs.querySelector('[data-tab="outline"]');
-          tab.hidden = false;
-          if (fromThumbnail) tab.focus({ preventScroll: true });
-        }),
+        onSelect: bookmarkDialog(index),
       },
       { separator: true },
       {
@@ -9844,23 +9986,14 @@ export function createEditor({
             label: 'Extract pages…',
             icon: 'FileOutput',
             disabled: busy,
-            onSelect: pageDialog(extractDialog),
+            onSelect: pageDialog(() => extractDialog()),
           }
         : {
             permission: 'copy',
-            label: 'Extract this page',
+            label: 'Extract this page…',
             icon: 'FileOutput',
             disabled: busy,
-            onSelect: pageAction(async () => {
-              if (destroyed) return;
-              const savedProtection = protection;
-              const extracted = await extractPages(session.bytes, [index]);
-              if (destroyed) return;
-              const bytes = await exportBytes(extracted, savedProtection);
-              if (destroyed) return;
-              await download(bytes, exportName(` page ${index + 1}`));
-              toast(`Page ${index + 1} saved as a new PDF.`);
-            }),
+            onSelect: pageDialog(() => extractDialog([index])),
           },
       {
         permission: 'copy',
@@ -10125,31 +10258,14 @@ export function createEditor({
       'assemble',
     );
   }
-  /** Download chosen pages as a new PDF. */
-  async function extractToDownload(indices) {
-    requireAccess('copy');
-    const list = [...new Set(indices)].sort((a, b) => a - b);
-    const savedProtection = protection;
-    const extracted = await extractPages(session.bytes, list);
-    if (destroyed) return;
-    const bytes = await exportBytes(extracted, savedProtection);
-    if (destroyed) return;
-    const { file, message } = extractedPages(list);
-    await download(bytes, file);
-    toast(message);
-  }
   /**
-   * The file name and message for downloaded pages: their numbers, or their count when the
-   * numbers of scattered pages would not fit a file name.
+   * The file name for extracted pages: their numbers, or their count when the numbers of
+   * scattered pages would not fit a file name.
    */
-  function extractedPages(indices) {
+  function extractedName(indices) {
     const label = formatPageRange(indices);
-    const suffix = indices.length === 1 ? ` page ${label}` : ` pages ${label}`;
-    const short = suffix.length <= 64;
-    return {
-      file: exportName(short ? suffix : ` ${indices.length} pages`),
-      message: `${short ? `${indices.length === 1 ? 'Page' : 'Pages'} ${label}` : `${indices.length} pages`} saved as a new PDF.`,
-    };
+    const suffix = t(indices.length === 1 ? 'page {0}' : 'pages {0}', label);
+    return exportName(` ${suffix.length <= 64 ? suffix : t('{0} pages', indices.length)}`);
   }
   async function deletePageAt(index) {
     requireAccess('assemble');
@@ -12924,6 +13040,7 @@ export function createEditor({
               rect: field.rect,
               name: field.name || undefined,
               multiline: field.multiline || undefined,
+              ...(field.comb && { comb: true, maxLength: field.maxLength }),
             })),
           ),
         `${chosen.length} ${chosen.length === 1 ? 'field' : 'fields'} created.`,
@@ -12938,7 +13055,9 @@ export function createEditor({
         el(
           'p',
           { class: 'muted' },
-          `${found.length} possible ${found.length === 1 ? 'field was' : 'fields were'} found in blanks, lines, and boxes. Choose the ones to create.`,
+          found.length === 1
+            ? '1 possible field was found in blanks, lines, and boxes. Choose whether to create it.'
+            : `${found.length} possible fields were found in blanks, lines, and boxes. Choose the ones to create.`,
         ),
         list,
       ),
@@ -12948,21 +13067,82 @@ export function createEditor({
       ],
     );
   }
-  /** Take out headers, footers, page numbers, or watermarks on every page. */
-  async function removeMarks(kinds) {
-    const { removePageMarks } = await import('./core/page-mark-removal.js');
-    let removed = null;
-    await mutate((doc) => {
-      removed = removePageMarks(doc, doc.getPageIndices(), kinds);
-      return removed ? undefined : false;
-    }, null);
-    // The PDF was not looked at when the edit was declined (a signed PDF asks first).
-    if (removed === null || destroyed) return;
+  /** Lists the headers and footers, or the watermarks, and takes out the ones chosen. */
+  async function removeMarksDialog(kinds) {
+    requireAccess('edit');
+    const { listPageMarks, removePageMarks } = await import('./core/page-mark-removal.js');
     const watermarks = kinds.includes('Watermark');
-    toast(
-      removed
-        ? `Removed ${removed} ${watermarks ? 'watermark' : 'header or footer'}${removed === 1 ? '' : watermarks ? 's' : ' entries'}.`
-        : `This PDF has no ${watermarks ? 'watermarks' : 'headers or footers'} to remove.`,
+    const { revision } = session;
+    const doc = await loadPdfDocument(session.bytes, { updateMetadata: false });
+    const groups = await listPageMarks(
+      doc,
+      kinds,
+      async (page) =>
+        (await (await pdf.getPage(page + 1)).getTextContent({ includeMarkedContent: true })).items,
+    );
+    if (destroyed || session.revision !== revision) return;
+    if (!groups.length)
+      return void toast(
+        `This PDF has no ${watermarks ? 'watermarks' : 'headers or footers'} to remove.`,
+      );
+    const boxes = groups.map(({ kind, text, marks }) => {
+      const pages = [...new Set(marks.map(({ page }) => page))];
+      const box = el('input', { type: 'checkbox', checked: groups.length === 1 });
+      return {
+        box,
+        row: el(
+          'li',
+          {},
+          el(
+            'label',
+            { class: 'result-row' },
+            box,
+            el(
+              'span',
+              {},
+              t(
+                text ? '{0}: “{1}” ({2})' : '{0} ({2})',
+                t(kind),
+                text.length > 60 ? `${text.slice(0, 60)}…` : text,
+                pages.length === 1
+                  ? t('page {0}', pages[0] + 1)
+                  : t('pages {0}', formatPageRange(pages)),
+              ),
+            ),
+          ),
+        ),
+      };
+    });
+    const remove = safe(async () => {
+      const chosen = new Set(
+        groups
+          .filter((_, i) => boxes[i].box.checked)
+          .flatMap(({ marks }) => marks.map(({ page, place }) => `${page}:${place}`)),
+      );
+      if (!chosen.size) throw new Error('Choose at least one to remove.');
+      await mutateDialog(
+        d,
+        (pages) => {
+          removePageMarks(pages, pages.getPageIndices(), kinds, (page, place) =>
+            chosen.has(`${page}:${place}`),
+          );
+        },
+        'Removed. You can undo it while the PDF is open.',
+        'edit',
+      );
+    });
+    const d = modal(
+      watermarks ? 'Remove watermarks' : 'Remove headers and footers',
+      el(
+        'div',
+        { class: 'stack' },
+        el('p', { class: 'muted' }, 'Choose what to remove. The rest stays as it is.'),
+        el('ul', { class: 'redact-results' }, ...boxes.map(({ row }) => row)),
+      ),
+      [
+        button('Cancel', null, () => d.close()),
+        button('Remove', 'Trash2', remove, 'btn primary'),
+      ],
     );
   }
   /* ---------- Accessibility ---------- */
@@ -14425,15 +14605,44 @@ export function createEditor({
       if (!destroyed) updateStatus();
     }
   }
-  /** Save chosen pages as a new PDF on this device. */
-  function extractDialog() {
+  /**
+   * PDF Kalam: the chosen pages open in a tab of their own, to be saved or not, and stay in this
+   * PDF or leave it. `pages`: the ones already chosen, in a thumbnail's menu or the page grid.
+   */
+  function extractDialog(pages = null) {
     requireAccess('copy');
     if (!pdf) return;
-    const choices = pageChoices('extract-pages', pdf.numPages);
+    const count = pdf.numPages;
+    const choices = pageChoices('extract-pages', count);
+    if (pages?.length) {
+      const range = choices.list.querySelector('input[type="text"]');
+      range.value = formatPageRange([...new Set(pages)].sort((a, b) => a - b));
+      choices.list.querySelector('input[value="range"]').checked = true;
+    }
     const progress = el(
       'p',
       { class: 'muted', role: 'status', hidden: true },
       'Preparing your PDF…',
+    );
+    const canRemove = access().assemble && count > 1;
+    const original = (value, label, checked) =>
+      el(
+        'label',
+        { class: 'choice-row' },
+        el('input', {
+          type: 'radio',
+          name: 'extract-original',
+          value,
+          checked,
+          disabled: value === 'remove' && !canRemove,
+        }),
+        el('span', {}, label),
+      );
+    const after = el(
+      'div',
+      { class: 'choice-list', role: 'radiogroup', 'aria-label': 'In this PDF' },
+      original('keep', 'Keep the pages here too', true),
+      original('remove', 'Take the pages out of this PDF', false),
     );
     let extracting = false;
     const form = el(
@@ -14442,17 +14651,24 @@ export function createEditor({
       el(
         'p',
         { class: 'muted' },
-        'The chosen pages are saved as a new PDF on this device. Form fields in them become fixed page content.',
+        'The chosen pages open as a new PDF in another tab, where you can save it if you like it. Form fields in them become fixed page content.',
       ),
       choices.list,
+      el('p', {}, 'In this PDF'),
+      after,
       progress,
     );
     const extract = safe(async () => {
       if (extracting || destroyed || !d.open) return;
       const indices = choices.indices();
       requireAccess('copy');
+      const remove = after.querySelector('input:checked')?.value === 'remove';
+      const list = [...new Set(indices)].sort((a, b) => b - a);
+      if (remove && list.length >= pdf.numPages) throw new Error('Keep at least one page in the PDF.');
       extracting = true;
-      const controls = [downloadButton, ...form.querySelectorAll('input')];
+      const controls = [extractButton, ...form.querySelectorAll('input')].filter(
+        (control) => !control.disabled,
+      );
       controls.forEach((control) => (control.disabled = true));
       progress.hidden = false;
       try {
@@ -14460,14 +14676,25 @@ export function createEditor({
         if (destroyed || !d.open) return;
         const bytes = await exportBytes(extracted);
         if (destroyed || !d.open) return;
-        // A long list of scattered pages would not fit a file name; their count does. One
-        // page is named as Extract page in the page's menu names it.
-        const { file, message } = extractedPages(indices);
-        await download(bytes, file);
-        d.close();
-        toast(message);
+        const file = extractedName(indices);
+        if (remove) {
+          // The new PDF opens only once the pages are out: a signed PDF asks first.
+          const taken = await mutateDialog(
+            d,
+            (doc) => {
+              deleteDocumentPages(doc, list);
+              if (list.includes(pageIndex)) pageOnViewRemoved = true;
+              for (const index of list) if (index < pageIndex) pageIndex--;
+              pageIndex = Math.min(pageIndex, doc.getPageCount() - 1);
+            },
+            'Pages taken out. You can undo it while the PDF is open.',
+            'assemble',
+          );
+          if (!taken) return;
+        } else d.close();
+        await onOpenBytes(bytes, file);
       } catch (error) {
-        if (!destroyed && d.open) throw error;
+        if (!destroyed) throw error;
       } finally {
         extracting = false;
         controls.forEach((control) => (control.disabled = false));
@@ -14478,13 +14705,11 @@ export function createEditor({
       e.preventDefault();
       extract();
     };
-    const downloadButton = button('Save pages', 'Download', extract, 'btn primary');
-    const d = modal(
-      'Extract pages',
-      form,
-      [button('Cancel', null, () => d.close()), downloadButton],
-      dialogOptions,
-    );
+    const extractButton = button('Extract', 'FileOutput', extract, 'btn primary');
+    const d = modal('Extract pages', form, [
+      button('Cancel', null, () => d.close()),
+      extractButton,
+    ]);
   }
   function openSearch() {
     // The Find bar belongs to the page view, which Organize pages and Compare files stand in

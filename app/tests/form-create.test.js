@@ -1448,3 +1448,28 @@ it('detects check boxes typed as box characters, named after the words beside th
     expect(rect.y + rect.height).toBeGreaterThan(704);
   });
 });
+
+it('detects the boxes of a code as one field, and leaves grids of boxes to tick', async () => {
+  const doc = await blank();
+  const page = doc.getPage(0);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const box = (x, y, side = 18) =>
+    page.drawRectangle({ x, y, width: side, height: side, borderWidth: 1, borderColor: rgb(0, 0, 0) });
+  page.drawText('Site code:', { x: 50, y: 705, size: 11, font });
+  for (let i = 0; i < 8; i++) box(120 + i * 18, 700);
+  // Days to tick, one row per person, and separate check boxes.
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) box(120 + i * 18, 600 - row * 18);
+  for (let i = 0; i < 4; i++) box(120 + i * 60, 500, 12);
+  const found = detectFormFields(doc, 0);
+  expect(found[0]).toMatchObject({
+    type: 'text',
+    name: 'Site code',
+    comb: true,
+    maxLength: 8,
+    rect: { x: 120, y: 700, width: 144, height: 18 },
+  });
+  expect(found.slice(1).map(({ type }) => type)).toEqual(Array(14).fill('checkbox'));
+  await mockTextFont();
+  await addFormField(doc, 0, found[0]);
+  expect(listFormFields(doc)[0].props).toMatchObject({ comb: true, maxLength: 8 });
+});
