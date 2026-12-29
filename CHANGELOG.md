@@ -2,6 +2,17 @@
 
 Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
 
+## 0.8.1 (29 de diciembre de 2026)
+
+- En español los textos que seguían en inglés: tamaños de la marca de agua, posiciones y formatos de
+  los números de página («Página 1 de 3»), botones de «Organizar páginas» y «Dividir», resultados
+  de la comprobación de accesibilidad y lo que se corrige al guardar como PDF/A.
+- Los sellos y la marca de agua de serie se escriben en español: APROBADO, REVISADO, COMPLETADO,
+  DEFINITIVO, BORRADOR, CONFIDENCIAL, ANULADO y FIRMAR AQUÍ.
+- Los campos nuevos de un formulario se llaman Texto1, Casilla1… en lugar de Text1, Check Box1.
+- Los atajos usan los nombres del teclado español: Mayús, Intro, Más y Menos.
+- «Apariencia y cuenta…» pasa a llamarse «Apariencia e idioma…»: aquí no hay cuentas.
+
 ## 0.8.0 (29 de diciembre de 2026)
 
 - Las tablas con bordes se editan celda a celda. El texto se ajusta al ancho de su celda, sin
