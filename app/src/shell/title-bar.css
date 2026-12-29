@@ -7,6 +7,15 @@
   --title-bar: 46px;
   /* Three buttons of 46px, and some air before them. */
   --window-buttons: 146px;
+  /* The theme's own colours, for the open tab: the bar sets its own over them. */
+  --theme-surface: var(--surface);
+  --theme-surface-2: var(--surface-2);
+  --theme-line: var(--chrome-line);
+  --theme-ink: var(--ink);
+  --theme-muted: var(--muted);
+  --theme-border: var(--border);
+  --theme-strong: var(--strong);
+  --theme-accent-text: var(--accent-text);
 }
 .desktop .topbar {
   --surface: #4a4b4c;
@@ -21,7 +30,9 @@
   color-scheme: dark;
   color: var(--ink);
   background: var(--chrome);
-  border-bottom: 1px solid var(--chrome-line);
+  /* The line under the bar is drawn within it, so the open tab covers it and joins what is below. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--chrome-line);
   height: var(--title-bar);
   min-height: var(--title-bar);
   padding: 0 var(--window-buttons) 0 10px;
@@ -29,7 +40,29 @@
   user-select: none;
 }
 .desktop .topbar .topbar-row {
-  height: 45px;
+  height: var(--title-bar);
+}
+@media (min-width: 761px) {
+  .desktop .topbar-row .document-tab {
+    height: 33px;
+    padding-bottom: 1px;
+  }
+  .desktop .topbar-row .tab-strip :is(.other-tab, .new-tab) {
+    margin-bottom: 1.5px;
+  }
+}
+/* The open tab belongs to what is under it, so it follows the theme; the rest of the bar does not. */
+.desktop .topbar .document-tab {
+  --surface: var(--theme-surface);
+  --surface-2: var(--theme-surface-2);
+  --chrome-line: var(--theme-line);
+  --ink: var(--theme-ink);
+  --muted: var(--theme-muted);
+  --border: var(--theme-border);
+  --strong: var(--theme-strong);
+  --accent-text: var(--theme-accent-text);
+  color: var(--ink);
+  background: var(--surface);
 }
 /* What can be pressed is pressed; the rest of the bar moves the window. What opens over the bar
    (a menu, a dialog) takes its own clicks too. */
