@@ -97,6 +97,57 @@ export function installedDraftFace(run, text, choice) {
   };
 }
 
+const BLANK = 'Blank Spaces';
+let blank;
+/** A face that has only spaces, to draw them where the PDF's font cannot. */
+export function ensureBlankSpaces() {
+  blank ||= new FontFace(BLANK, `url(${import.meta.env.BASE_URL}fonts/${textFontFile()})`, {
+    unicodeRange: 'U+20, U+A0',
+  })
+    .load()
+    .then((face) => {
+      document.fonts.add(face);
+      return true;
+    })
+    .catch(() => {
+      blank = null;
+      return false;
+    });
+  return blank;
+}
+const spaces = new Map();
+let ruler;
+/**
+ * Some PDFs draw a space with a code their font has no glyph for: the page leaves it blank, but
+ * typed in a draft it shows a box, or takes no room. For such a run this gives the font families
+ * that draw its spaces blank, and the width to add to each, in units of the font size.
+ */
+export function blankSpaces(run) {
+  if (!run?.fontFamily || !run.widths) return null;
+  const known = [' ', '\u00a0'].filter((char) => run.widths.has(char));
+  if (!known.length) return null;
+  const width = run.widths.get(known[0]).width;
+  const key = `${run.fontFamily} ${run.fontWeight} ${run.fontStyle} ${known.join('')} ${width}`;
+  if (!spaces.has(key)) {
+    ruler ||= document.createElement('canvas').getContext('2d');
+    ruler.font = `${run.fontStyle || 'normal'} ${run.fontWeight || 'normal'} 100px ${run.fontFamily}`;
+    const wrong = known.some((char) => {
+      const drawn = ruler.measureText(char);
+      return (
+        drawn.actualBoundingBoxLeft + drawn.actualBoundingBoxRight > 1 ||
+        Math.abs(drawn.width - run.widths.get(char).width * 100) > 2
+      );
+    });
+    spaces.set(key, wrong);
+  }
+  if (!spaces.get(key)) return null;
+  ruler.font = `100px '${BLANK}'`;
+  return {
+    family: `'${BLANK}', ${run.fontFamily}`,
+    extra: width - ruler.measureText(' ').width / 100,
+  };
+}
+
 const loading = new Map();
 /**
  * Load only the selected face, under the same family for regular and styled drafts.

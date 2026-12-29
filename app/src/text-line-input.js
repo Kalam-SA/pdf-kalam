@@ -1,6 +1,6 @@
 import { paragraphLayout } from './paragraph-layout.js';
 import { groupLineHeight } from './core/text-group.js';
-import { cjkDraftFace, fallbackDraftFace, installedDraftFace } from './text-fonts.js';
+import { blankSpaces, cjkDraftFace, fallbackDraftFace, installedDraftFace } from './text-fonts.js';
 import { caretAt } from './text-caret.js';
 
 /**
@@ -121,10 +121,14 @@ export function textLineInput(group) {
         installedDraftFace(run, span.textContent) ||
         cjkDraftFace(run, span.textContent, undefined, value) ||
         fallbackDraftFace(run, span.textContent);
+      const blank = fallback ? null : blankSpaces(run);
+      if (blank) fallbacks.push({ blank });
       const standIn = !chosen && (fallback?.variant || fallback?.installed);
       if (fallback?.variant || fallback?.installed) fallbacks.push(fallback);
       Object.assign(span.style, {
-        fontFamily: fallback?.family ? `${fallback.family}, sans-serif` : run.fontFamily,
+        fontFamily: fallback?.family
+          ? `${fallback.family}, sans-serif`
+          : blank?.family || run.fontFamily,
         fontWeight: fallback?.weight || run.fontWeight,
         fontStyle: fallback?.style || run.fontStyle,
         fontVariantLigatures: fallback?.ligatures || run.fontVariantLigatures || 'normal',
@@ -135,12 +139,12 @@ export function textLineInput(group) {
           : '',
         color: hex !== group.fillColor ? hex : run.fillColor,
         letterSpacing: `${(run.state.charSpacing / run.state.size) * ratio * size}px`,
-        wordSpacing: `${!face && run.widths.get(' ')?.space && group.paragraph?.align !== 'justify' ? (run.state.wordSpacing / run.state.size) * ratio * size : 0}px`,
+        wordSpacing: `${(blank ? blank.extra * ratio * size : 0) + (!face && run.widths.get(' ')?.space && group.paragraph?.align !== 'justify' ? (run.state.wordSpacing / run.state.size) * ratio * size : 0)}px`,
         // A space in another font, as Word ends a paragraph with its mark's, shows nothing,
         // and a stand-in face takes the place of the source font: neither's taller font may
         // push its line further down than the paragraph's leading. A blank line keeps its
         // font's height.
-        lineHeight: /^[^\S\n]+$/.test(span.textContent) || standIn ? '0' : '',
+        lineHeight: /^[^\S\n]+$/.test(span.textContent) || standIn || blank ? '0' : '',
       });
       const gap =
         span.dataset.gap && span.textContent === ' ' ? JSON.parse(span.dataset.gap) : null;

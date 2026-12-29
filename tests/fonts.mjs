@@ -9,7 +9,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const fromApp = createRequire(path.join(root, 'app/package.json'));
 const { _electron } = fromApp('@playwright/test');
-const { PDFDocument, PDFName } = fromApp('pdf-lib');
+const { PDFDocument, PDFName, PDFOperator, PDFNumber, PDFHexString } = fromApp('pdf-lib');
 const fontkit = fromApp('@pdf-lib/fontkit');
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-kalam-fonts-'));
@@ -35,6 +35,39 @@ page1.drawText('puerta', { x: 60, y: 580, size: 24, font: gone });
 // “Microsoft Print to PDF” gives the font no name, and leaves the whole font file inside.
 const nameless = await source.embedFont(fs.readFileSync(own.file), { customName: 'CIDFont+F1' });
 page1.drawText('techo', { x: 60, y: 520, size: 24, font: nameless });
+// Spaces drawn with a code that the font has no glyph for, as some Word files have them.
+const { context } = source;
+const boxes = context.obj({
+  Type: 'Font', Subtype: 'Type0', BaseFont: 'BCDEFG+Huecos', Encoding: 'Identity-H',
+  ToUnicode: context.register(context.stream('/CMapName /X def begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0000> <0020> endbfchar endcmap')),
+  DescendantFonts: [context.obj({
+    Type: 'Font', Subtype: 'CIDFontType2', BaseFont: 'BCDEFG+Huecos', CIDToGIDMap: 'Identity', DW: 250,
+    CIDSystemInfo: { Registry: PDFHexString.fromText('Adobe'), Ordering: PDFHexString.fromText('Identity'), Supplement: 0 },
+    FontDescriptor: context.register(context.obj({
+      Type: 'FontDescriptor', FontName: 'BCDEFG+Huecos', Flags: 4, FontBBox: [0, -200, 1000, 900], ItalicAngle: 0,
+      Ascent: 900, Descent: -200, CapHeight: 700, StemV: 80,
+      FontFile2: context.register(context.flateStream(fs.readFileSync(own.file))),
+    })),
+  })],
+});
+page1.node.setFontDictionary(PDFName.of('Huecos'), context.register(boxes));
+let x = 60;
+for (const [i, word] of 'Sala con dos huecos'.split(' ').entries()) {
+  if (i) {
+    const op = (name, ...args) => PDFOperator.of(name, args);
+    page1.pushOperators(
+      op('BT'),
+      op('Tf', PDFName.of('Huecos'), PDFNumber.of(24)),
+      op('Td', PDFNumber.of(x), PDFNumber.of(460)),
+      op('Tj', PDFHexString.of('0000')),
+      op('ET'),
+    );
+    x += 6;
+  }
+  page1.drawText(word, { x, y: 460, size: 24, font: named });
+  x += named.widthOfTextAtSize(word, 24);
+}
+const lineWidth = x - 60;
 const file = path.join(work, 'fuentes.pdf');
 fs.writeFileSync(file, await source.save());
 
@@ -91,6 +124,18 @@ if (shots) await page.screenshot({ path: `${shots}/fuente-elegida.png` });
 await finish();
 step('another installed font is chosen');
 
+// The same choice is in the bar, beside the size.
+const bar = page.locator('.tool-options .text-font-select');
+await open('mesa');
+assert.equal(await bar.locator('option').first().textContent(), other.family);
+await bar.selectOption(own.family);
+await page.waitForTimeout(500);
+assert.equal(await select.inputValue(), own.family);
+assert.match(await shownIn(), new RegExp(`Installed ${own.name}\\b`));
+if (shots) await page.screenshot({ path: `${shots}/fuente-barra.png` });
+await page.keyboard.press('Escape');
+step('the font is chosen from the bar too');
+
 await open('silla');
 await page.locator('.style-toggle').first().click();
 await page.waitForTimeout(500);
@@ -104,6 +149,20 @@ await type('Tejado ñ');
 assert.match(await shownIn(), new RegExp(`Installed ${own.name}\\b`));
 await finish();
 step('a font without a name in the PDF is recognised');
+
+await open('Sala');
+await page.waitForTimeout(500);
+if (shots) await page.screenshot({ path: `${shots}/huecos.png` });
+const drawn = await input.evaluate((node) => {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const { width } = range.getBoundingClientRect();
+  return { width: width / parseFloat(getComputedStyle(node).fontSize), family: node.querySelectorAll('[data-part]')[1].style.fontFamily };
+});
+assert.match(drawn.family, /^"Blank Spaces"/);
+assert.ok(Math.abs(drawn.width - lineWidth / 24) < 0.15, `${drawn.width} for ${lineWidth / 24}`);
+await page.keyboard.press('Escape');
+step('spaces without a glyph are blank and keep their width');
 
 await open('puerta');
 await type('Puerta ñ');
@@ -124,18 +183,6 @@ const fonts = saved.getPage(0).node.Resources().lookup(PDFName.of('Font'));
 const names = fonts.keys().map((key) => fonts.lookup(key).lookup(PDFName.of('BaseFont')).decodeText());
 for (const name of [own.name, own.bold, other.name, 'NotoSans-Regular'])
   assert.ok(names.some((one) => one.replace(/^[A-Z]{6}\+/, '').startsWith(name)), `${name} in ${names}`);
-// The same choice is in the bar, beside the size.
-const bar = page.locator('.tool-options .text-font-select');
-await open('mesa');
-assert.equal(await bar.locator('option').first().textContent(), other.family);
-await bar.selectOption(own.family);
-await page.waitForTimeout(500);
-assert.equal(await select.inputValue(), own.family);
-assert.match(await shownIn(), new RegExp(`Installed ${own.name}\\b`));
-if (shots) await page.screenshot({ path: `${shots}/fuente-barra.png` });
-await page.keyboard.press('Escape');
-step('the font is chosen from the bar too');
-
 step(`saved with ${names.length} fonts: ${names.join(', ')}`);
 if (process.env.KEEP) fs.copyFileSync(file, process.env.KEEP);
 assert.deepEqual(problems, []);

@@ -87,6 +87,8 @@ import {
 } from './core/annotations.js';
 import { COMMENT_KINDS } from './core/comments.js';
 import {
+  blankSpaces,
+  ensureBlankSpaces,
   ensureInstalledFace,
   ensureStyledFontFaces,
   cjkDraftFace,
@@ -1847,15 +1849,18 @@ export function createEditor({
       !edit.run || styleChanged(edit) ? textVariant(bold, italic) : undefined,
     );
     if (cjk) return cjk;
-    if (edit.run && !styleChanged(edit))
-      return (
-        (!edit.run.parts && fallbackDraftFace(edit.run, value)) || {
-          weight: edit.run?.fontWeight || 'normal',
-          style: edit.run?.fontStyle || 'normal',
-          family: edit.run?.fontFamily || null,
-          ligatures: edit.run?.fontVariantLigatures || 'normal',
-        }
-      );
+    if (edit.run && !styleChanged(edit)) {
+      const fallback = !edit.run.parts && fallbackDraftFace(edit.run, value);
+      if (fallback) return fallback;
+      const blank = edit.run.parts ? null : blankSpaces(edit.run);
+      return {
+        weight: edit.run?.fontWeight || 'normal',
+        style: edit.run?.fontStyle || 'normal',
+        family: blank?.family || edit.run?.fontFamily || null,
+        ligatures: edit.run?.fontVariantLigatures || 'normal',
+        blank,
+      };
+    }
     return {
       weight: bold ? 'bold' : 'normal',
       style: italic ? 'italic' : 'normal',
@@ -1882,10 +1887,18 @@ export function createEditor({
    * has loaded: until then the browser measures a stand-in face.
    */
   function loadFallbackFaces(edit, faces) {
-    for (const key of new Set(faces.map((face) => face.installed || face.variant))) {
+    for (const key of new Set(
+      faces.map((face) => face.installed || face.variant || (face.blank && 'blank')),
+    )) {
       if (!key || edit.fallbackFaces?.has(key)) continue;
       (edit.fallbackFaces ||= new Set()).add(key);
-      (typeof key === 'string' ? ensureStyledFontFaces(key) : ensureInstalledFace(key)).then(() => {
+      const load =
+        key === 'blank'
+          ? ensureBlankSpaces()
+          : typeof key === 'string'
+            ? ensureStyledFontFaces(key)
+            : ensureInstalledFace(key);
+      load.then(() => {
         // A font that cannot be used gives way to another, so this lays out again either way.
         if (textEdit !== edit) return;
         applyDraftStyle(edit);
@@ -1939,6 +1952,8 @@ export function createEditor({
       String(edit ? edit.strikethrough : textStrikethrough),
     );
     const textOptions = tool === 'text' || !!edit;
+    fontInput.hidden = !textOptions;
+    syncFonts();
     boldButton.hidden =
       italicButton.hidden =
       underlineButton.hidden =
@@ -1952,8 +1967,6 @@ export function createEditor({
     if (tool === 'select') colorInput.hidden = !edit;
   }
   function toggleTextStyle(key) {
-    fontInput.hidden = !textOptions;
-    syncFonts();
     if (textEdit) textEdit[key] = !textEdit[key];
     // New text remembers the style for the next draft; an edited line keeps its own.
     if (!textEdit?.run) {
@@ -1969,19 +1982,6 @@ export function createEditor({
       updateStatus();
     }
   }
-  const boldButton = iconButton('Bold', 'Bold', () => toggleTextStyle('bold'), {
-    class: 'icon-btn style-toggle',
-    'aria-pressed': 'false',
-    hidden: true,
-  });
-  const italicButton = iconButton('Italic', 'Italic', () => toggleTextStyle('italic'), {
-    class: 'icon-btn style-toggle',
-    'aria-pressed': 'false',
-    hidden: true,
-  });
-  const underlineButton = iconButton('Underline', 'Underline', () => toggleTextStyle('underline'), {
-    class: 'icon-btn style-toggle',
-    'aria-pressed': 'false',
   // PDF Kalam: the same choice of font as in the text's panel, beside its size.
   const fontInput = el('select', {
     'aria-label': 'Text font',
@@ -2033,6 +2033,19 @@ export function createEditor({
         if (loaded) fillFonts(fontInput, textEdit);
       });
   }
+  const boldButton = iconButton('Bold', 'Bold', () => toggleTextStyle('bold'), {
+    class: 'icon-btn style-toggle',
+    'aria-pressed': 'false',
+    hidden: true,
+  });
+  const italicButton = iconButton('Italic', 'Italic', () => toggleTextStyle('italic'), {
+    class: 'icon-btn style-toggle',
+    'aria-pressed': 'false',
+    hidden: true,
+  });
+  const underlineButton = iconButton('Underline', 'Underline', () => toggleTextStyle('underline'), {
+    class: 'icon-btn style-toggle',
+    'aria-pressed': 'false',
     hidden: true,
   });
   const strikethroughButton = iconButton(
@@ -2247,6 +2260,7 @@ export function createEditor({
     { class: 'tool-options', hidden: true },
     colorInput,
     widthInput,
+    fontInput,
     sizeInput,
     boldButton,
     italicButton,
@@ -2260,7 +2274,6 @@ export function createEditor({
     markupKind,
     highlightMode,
     highlightButton,
-    fontInput,
     centerButton,
     cropMarginsButton,
     cropDoneButton,
@@ -5999,6 +6012,7 @@ export function createEditor({
       hidden: true,
     });
     return {
+      field,
       root: el(
         'div',
         { class: 'text-position-controls text-font-control' },
@@ -6012,7 +6026,6 @@ export function createEditor({
         note.hidden = !replaced;
         if (replaced)
           note.textContent =
-      field,
             'The font of this text is not installed on this computer, or lacks some letter, so the text will be written in Noto Sans. You can choose another font.';
       },
     };
@@ -6758,9 +6771,10 @@ export function createEditor({
       const scale = box.size / edit.size;
       const letterSpacing = `${edit.run.state.charSpacing * scale}px`;
       const wordSpacing = `${
-        !styleChanged(edit) && edit.run.widths.get(' ')?.space
+        (face.blank?.extra || 0) * box.size +
+        (!styleChanged(edit) && edit.run.widths.get(' ')?.space
           ? edit.run.state.wordSpacing * scale
-          : 0
+          : 0)
       }px`;
       Object.assign(edit.input.style, { letterSpacing, wordSpacing });
       Object.assign(measure, { letterSpacing, wordSpacing });
