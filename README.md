@@ -1,6 +1,6 @@
 # PDF Kalam
 
-Editor de PDF de escritorio para Windows, portable (sin instalación) y sin conexión a internet.
+Editor de PDF de escritorio para Windows, portable o instalable, y sin conexión a internet.
 
 Es una versión modificada de **PDF Editor**, de Puter Technologies Inc.
 (https://github.com/HeyPuter/everything, carpeta `src/pdf`, commit
@@ -84,13 +84,33 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
     node tests/windows-revocation.mjs # certificados revocados; solo en Windows (GitHub Actions)
-    npm run dist       # genera el .exe portable y el .zip en release/
+    npm run dist       # genera el instalador, el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.
 
 El `.exe` portable se extrae en una carpeta temporal distinta cada vez que se abre
 (`unpackDirName: true`). Con una carpeta común, abrir el programa por segunda vez borraba los
 archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
+
+### Instalador
+
+`PDF_KALAM-<versión>-instalador.exe` instala para todas las personas del equipo, en Archivos de
+programa. Los datos de cada una van en `%APPDATA%\PDF Kalam`.
+
+| Parámetro | Qué hace |
+| --- | --- |
+| `/S` | En silencio, también desde la cuenta SYSTEM |
+| `/PREDETERMINADA` | Propone PDF Kalam para abrir los PDF, con la directiva `DefaultAssociationsConfiguration`. No toca una directiva que ya exista |
+
+Termina con 0 si ha ido bien, 1618 si el programa está abierto (no toca nada: hay que repetirlo) y
+2 si no ha podido quitar la versión anterior. Se actualiza instalando encima. Para quitarlo en
+silencio: `"C:\Program Files\PDF Kalam\Uninstall PDF Kalam.exe" /allusers /S`.
+
+`tests/windows-installer.ps1` lo prueba en un Windows de verdad.
+
+Para compilar la copia de una empresa, `PDF_KALAM_COMPANY` indica una carpeta de fuera del repositorio
+con su `empresa.json` (campos en `electron/company.cjs`): queda dentro de los programas. Quien tenga
+ese instalador tiene esos datos, así que no se publica.
 
 ## Organización
 

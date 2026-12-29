@@ -3,7 +3,7 @@
 name: Windows installer
 on:
   push:
-    paths: ['build/installer.nsh', 'build/predeterminada.xml', 'scripts/dist.mjs', 'scripts/installer.mjs', 'tests/windows-installer.ps1', '.github/workflows/windows-installer.yml']
+    paths: ['package.json', 'build/installer.nsh', 'build/predeterminada.xml', 'scripts/dist.mjs', 'scripts/installer.mjs', 'tests/windows-installer.ps1', '.github/workflows/windows-installer.yml']
   workflow_dispatch:
 permissions:
   contents: read

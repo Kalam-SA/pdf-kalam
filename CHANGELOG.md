@@ -1,6 +1,18 @@
 # Lista de cambios
 
-Cada versión numerada tiene su `.exe` portable. Las mejoras van en commits separados.
+Cada versión numerada tiene su `.exe` portable y, desde la 0.9.0, su instalador. Las mejoras van en commits separados.
+
+## 0.9.0 (29 de diciembre de 2026)
+
+- Hay un instalador para todo el equipo, que puede ir en silencio (`/S`) desde una herramienta de
+  gestión. La versión portable sigue igual.
+- Instalada, los ajustes, los recientes y la sesión de cada persona van en su perfil de Windows.
+- PDF Kalam sale en «Abrir con» y en las aplicaciones predeterminadas de Windows. Con
+  `/PREDETERMINADA`, el instalador lo propone para abrir los PDF.
+- Una actualización nunca cierra el programa: si está abierto no toca nada y avisa con el código 1618.
+- Una empresa puede compilar su copia con inicio de sesión: pide la cuenta del trabajo (Entra ID) y
+  comprueba al abrir que tiene acceso. Sin conexión se puede usar 15 días desde la última vez.
+- Con inicio de sesión, los comentarios llevan el nombre de la cuenta. «Cerrar sesión» está en Ajustes.
 
 ## 0.8.4 (29 de diciembre de 2026)
 

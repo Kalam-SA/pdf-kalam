@@ -82,4 +82,16 @@ New-Item $policy -Force | Out-Null
 Set-ItemProperty $policy DefaultAssociationsConfiguration 'C:\otra.xml'
 Check 'installs where there was another policy' ((AsSystem $Installer '/S /PREDETERMINADA') -eq 0)
 Check 'which it does not change' ((Policy) -eq 'C:\otra.xml')
+
+# A copy with sign-in, and one whose settings are damaged: neither opens the PDF.
+$settings = "$folder\resources\empresa\empresa.json"
+$one = '11111111-1111-4111-8111-111111111111'
+foreach ($try in @("{`"signIn`":{`"tenantId`":`"$one`",`"clientId`":`"$one`"}}", '{"signIn":')) {
+  [IO.File]::WriteAllText($settings, $try)
+  Remove-Item "$env:APPDATA\PDF Kalam\recientes.json" -ErrorAction SilentlyContinue
+  $p = Start-Process $exe "`"$pdf`"" -PassThru
+  Start-Sleep 15
+  Check "asks before opening anything with $try" (-not $p.HasExited -and -not (Test-Path "$env:APPDATA\PDF Kalam\recientes.json"))
+  Close
+}
 Write-Host 'ALL OK'
