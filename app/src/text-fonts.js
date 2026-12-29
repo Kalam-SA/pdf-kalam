@@ -1,6 +1,7 @@
 import { cjkWeight, hasCjkText, textFontFile } from './core/document.js';
 import { CjkFace, cjkRegions } from './core/cjk-fonts.js';
 import { fallbackFace, fallbackVariant, originalGlyphs } from './core/text-edit.js';
+import { faceWrites, installedFace, loadFace, setInstalledFonts } from './core/installed-fonts.js';
 
 /** The family a draft of CJK text is previewed in: the face its regions will be embedded with. */
 const cjkFamily = (text) => `Puter CJK ${cjkRegions(text)[0].toUpperCase()}`;
@@ -35,6 +36,65 @@ export function fallbackDraftFace(run, text) {
     style: variant.toLowerCase().includes('italic') ? 'italic' : 'normal',
     ligatures: 'normal',
     variant,
+  };
+}
+
+let installed;
+/** Ask the system once for the fonts installed on the computer. Without them, nothing changes. */
+export function loadInstalledFonts() {
+  installed ||= (async () => {
+    // A browser would stop to ask the reader for permission; the desktop program grants it.
+    if (!globalThis.desktop || typeof globalThis.queryLocalFonts !== 'function') return false;
+    const list = await globalThis.queryLocalFonts();
+    setInstalledFonts(
+      list.map((font) => ({
+        family: font.family,
+        fullName: font.fullName,
+        postscriptName: font.postscriptName,
+        style: font.style,
+        read: async () => (await font.blob()).arrayBuffer(),
+      })),
+    );
+    return true;
+  })().catch(() => {
+    installed = null; // Asked again with the next text.
+    return false;
+  });
+  return installed;
+}
+const previews = new Map();
+/** Register an installed face for drafts, from the same file the PDF will take it from. */
+export function ensureInstalledFace(face) {
+  const name = face.postscriptName;
+  if (!previews.has(name))
+    previews.set(
+      name,
+      loadFace(face)
+        .then(() => new FontFace(`Installed ${name}`, face.bytes).load())
+        .then((loaded) => {
+          document.fonts.add(loaded);
+          return true;
+        })
+        .catch(() => false),
+    );
+  return previews.get(name);
+}
+/**
+ * The installed font a draft is previewed in: the one chosen for it, or the run's own when the
+ * source subset cannot spell the draft. Mirrors the choice that saving makes.
+ */
+export function installedDraftFace(run, text, choice) {
+  if (!choice && (!run || text.split('\n').every((line) => originalGlyphs(run.map, line))))
+    return null;
+  const face = installedFace(run, choice);
+  if (!face || face.failed) return null;
+  if (!choice?.family && face.covers && !faceWrites(face, text)) return null;
+  return {
+    family: `'Installed ${face.postscriptName}'`,
+    weight: 'normal',
+    style: 'normal',
+    ligatures: 'none',
+    installed: face,
   };
 }
 

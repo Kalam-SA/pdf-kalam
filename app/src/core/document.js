@@ -1,3 +1,5 @@
+import { textVariant } from './font-style.js';
+import { installedFace, loadFace } from './installed-fonts.js';
 import { t } from '../i18n/index.js';
 import { waitFor } from '../lib/abort.js';
 import {
@@ -862,8 +864,7 @@ export function cjkWeight(variant = 'regular', text = '') {
     );
   return variant === 'bold' ? 'bold' : 'regular';
 }
-export const textVariant = (bold, italic) =>
-  bold ? (italic ? 'boldItalic' : 'bold') : italic ? 'italic' : 'regular';
+export { textVariant };
 const fontBytes = new Map();
 // One subset per face per document: every edit in the same transaction shares it instead of
 // embedding a fresh copy of the font program per changed line or field.
@@ -960,11 +961,11 @@ function embedTextFont(doc, file) {
 function nameLetters(face) {
   for (const code of face.characterSet) if (code < 0x2000) face.glyphForCodePoint(code);
 }
-async function embedChecked(doc, fontkit, bytes) {
+async function embedChecked(doc, fontkit, bytes, options = {}) {
   doc.registerFontkit(fontkit);
   let embedded;
   try {
-    embedded = await doc.embedFont(bytes, { subset: true });
+    embedded = await doc.embedFont(bytes, { subset: true, ...options });
   } catch (error) {
     throw new Error('Could not load the text font. Please retry.', { cause: error });
   }
@@ -976,6 +977,29 @@ async function embedChecked(doc, fontkit, bytes) {
   embedded.encodeText = (text) => encode(assertSupportedText(embedded, text));
   embedded.widthOfTextAtSize = (text, size) => measure(assertSupportedText(embedded, text), size);
   return embedded;
+}
+/**
+ * Embed the letters a document uses of an installed font. Each letter keeps its own glyph, as
+ * most programs write it: joined pairs (Calibri's “ti”) would change the text's look.
+ */
+export async function embedInstalledFont(doc, face) {
+  await loadFace(face);
+  const fonts = documentFonts(doc);
+  const key = `installed:${face.postscriptName}`;
+  if (!fonts.has(key)) {
+    const tag = Array.from({ length: 6 }, () =>
+      String.fromCharCode(65 + Math.floor(Math.random() * 26)),
+    ).join('');
+    const font = import('@pdf-lib/fontkit').then(({ default: fontkit }) =>
+      embedChecked(doc, fontkit, face.bytes, {
+        customName: `${tag}+${face.postscriptName}`,
+        features: { liga: false, clig: false, dlig: false, calt: false },
+      }),
+    );
+    fonts.set(key, font);
+    font.catch(() => fonts.delete(key));
+  }
+  return fonts.get(key);
 }
 /**
  * The document's CJK face for the text's regions and weight, grown to cover the text. The
@@ -1031,13 +1055,15 @@ export async function addText(
     hex = '#111111',
     rotation = 0,
     variant = 'regular',
+    family = null,
     underline = false,
     strikethrough = false,
   },
 ) {
   if (!text.trim()) throw new Error('Enter some text.');
   if (text.length > 5000) throw new Error('Keep text edits under 5,000 characters.');
-  const font = await embedFont(doc, variant, text);
+  const face = family && installedFace(null, { family, variant });
+  const font = face ? await embedInstalledFont(doc, face) : await embedFont(doc, variant, text);
   assertSupportedText(font, text);
   const page = doc.getPage(index);
   const lines = text.split(/\r\n?|\n/);

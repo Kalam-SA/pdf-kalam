@@ -15,9 +15,18 @@ import {
   assertSupportedText,
   characterList,
   embedFont,
+  embedInstalledFont,
   textVariant,
   visibleBox,
 } from './document.js';
+import { fallbackStyle } from './font-style.js';
+import {
+  faceWrites,
+  installedFace,
+  isNameless,
+  loadFace,
+  nameInFontFile,
+} from './installed-fonts.js';
 import { readParagraphData } from './paragraph-data.js';
 import { retainCryptFilter, withoutCryptFilter } from './stream-filters.js';
 
@@ -368,6 +377,19 @@ export function pageSource(page) {
 }
 const get = (dict, key) => dict?.lookup(PDFName.of(key));
 const numbers = (array) => array?.asArray().map((n) => n.asNumber());
+/** The font's name; “Microsoft Print to PDF” writes CIDFont+F1 and leaves it in the font file. */
+function ownFontName(dict, font) {
+  const name = font.name || get(dict, 'BaseFont')?.decodeText() || '';
+  if (!isNameless(name)) return name;
+  const descendants = get(dict, 'DescendantFonts');
+  const face = descendants instanceof PDFArray && descendants.size() ? descendants.lookup(0) : dict;
+  const file = get(get(face, 'FontDescriptor'), 'FontFile2');
+  try {
+    return (file && nameInFontFile(sourceBytes(decode(file)))) || name;
+  } catch {
+    return name;
+  }
+}
 function descriptorStyle(dict, font) {
   const descendants = get(dict, 'DescendantFonts');
   const face = descendants instanceof PDFArray && descendants.size() ? descendants.lookup(0) : dict;
@@ -668,6 +690,7 @@ function textRuns(doc, index, top, decoded) {
   const runs = [];
   const maps = new Map(),
     widths = new Map(),
+    names = new Map(),
     styles = new Map();
   // Fonts are keyed by reference so that shared fonts share one code map. The reference is
   // read from the Font dictionary's own entry and remembered per font: pdf-lib's reverse
@@ -907,6 +930,7 @@ function textRuns(doc, index, top, decoded) {
           if (!fontDict) throw unsupported();
           const key = fontKey(fonts, fontDict, s.font);
           if (!styles.has(key)) styles.set(key, descriptorStyle(fontDict, font));
+          if (!names.has(key)) names.set(key, ownFontName(fontDict, font));
           const map = maps.get(key) || new Map();
           maps.set(key, map);
           const metrics = widths.get(key) || new Map();
@@ -997,7 +1021,7 @@ function textRuns(doc, index, top, decoded) {
             strokeColor: data.strokeColor,
             strokeWidth: data.strokeWidth,
             ...styles.get(key),
-            fontName: font.name || get(fontDict, 'BaseFont')?.decodeText() || '',
+            fontName: names.get(key),
             // Standard PDF encodings draw separate letters, even when a system face
             // would automatically replace them with an fi/ffi ligature in HTML.
             fontVariantLigatures: standardFont(font.name || '') ? 'none' : 'normal',
@@ -1194,11 +1218,48 @@ async function embedStandardFont(doc, name) {
   return fonts.get(name);
 }
 /** Match both descriptor styles and conventional face names when selecting a fallback. */
-export const fallbackVariant = ({ fontName = '', fontWeight = '', fontStyle = '' }) =>
-  textVariant(
-    /bold|[6-9]00/.test(String(fontWeight)) || /bold|black|heavy|semibold/i.test(fontName),
-    fontStyle === 'italic' || /italic|oblique/i.test(fontName),
-  );
+export const fallbackVariant = fallbackStyle;
+/**
+ * The font asked for a run, as { variant, family }: a bold or italic change, a font chosen by
+ * name, or both. Undefined when the run keeps its own.
+ */
+export function fontChoice(run, { variant, fontStyle, fontFamily } = {}) {
+  if (!variant && !fontStyle && !fontFamily) return undefined;
+  const original = fallbackVariant(run);
+  return {
+    family: fontFamily || null,
+    variant:
+      variant ||
+      textVariant(
+        fontStyle?.bold ?? original.startsWith('bold'),
+        fontStyle?.italic ?? original.toLowerCase().includes('italic'),
+      ),
+  };
+}
+const asChoice = (choice) => (typeof choice === 'string' ? { variant: choice } : choice);
+/**
+ * The installed face to write `text` in: the font chosen by name, or the run's own when it is
+ * installed and has every letter. Null leaves the text to the bundled fonts.
+ */
+async function writingFace(run, text, choice) {
+  const face = installedFace(run, choice);
+  if (!face) return null;
+  if (choice?.family) return loadFace(face);
+  try {
+    await loadFace(face);
+  } catch {
+    return null;
+  }
+  return faceWrites(face, text) ? face : null;
+}
+/** Embed the font a choice gives a run, or its fallback. */
+export async function embedChoice(doc, run, choice, text, context = text) {
+  choice = asChoice(choice);
+  const face = await writingFace(run, text, choice);
+  return face
+    ? embedInstalledFont(doc, face)
+    : embedFont(doc, choice?.variant || fallbackVariant(run), text, context);
+}
 /**
  * The Noto Sans face (a textVariant) prepareText sets `text` in because the run's own font
  * cannot spell it, or null when it keeps that font or the standard face matching it.
@@ -1217,16 +1278,24 @@ export function fallbackFace(run, text) {
   return standardFont(run.fontName || '') ? null : fallbackVariant(run);
 }
 /**
- * Glyph codes for `text` in the run's own font when it has them, else in a standard or Noto
- * Sans font; `variant` (a Noto Sans face) forces that face, as a bold or italic change does.
+ * Glyph codes for `text` in the run's own font when it has them, else in the same font as
+ * installed on the computer, else in a standard or Noto Sans font; `variant` (a style, or a
+ * fontChoice) forces another face, as a bold or italic change does.
  * With no forced face, the Noto fallback matches the run's own weight and slant so an edit to
  * bold or italic text is not silently set in the regular face.
  */
 export async function prepareText(doc, run, text, variant, context = text) {
+  variant = asChoice(variant);
   const lines = text.split('\n');
   let encoded = lines.map((line) => (variant && line ? null : encodeOriginal(run.map, line)));
   let font;
   if (encoded.some((line) => line == null) && text) {
+    const face = await writingFace(run, text, variant);
+    if (face) {
+      font = await embedInstalledFont(doc, face);
+      encoded = lines.map((line) => font.encodeText(line).toString());
+      return { encoded, font };
+    }
     const standard = variant ? null : standardFont(run.fontName);
     if (standard) {
       try {
@@ -1237,7 +1306,7 @@ export async function prepareText(doc, run, text, variant, context = text) {
       }
     }
     if (!font) {
-      font = await embedFont(doc, variant || fallbackVariant(run), text, context);
+      font = await embedFont(doc, variant?.variant || fallbackVariant(run), text, context);
       try {
         assertSupportedText(font, text);
       } catch (error) {

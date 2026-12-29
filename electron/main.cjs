@@ -314,7 +314,7 @@ else {
     protocol.handle('app', serve);
     session.defaultSession.setSpellCheckerEnabled(false);
     session.defaultSession.setPermissionRequestHandler((_contents, permission, allow) =>
-      allow(['clipboard-sanitized-write', 'fullscreen'].includes(permission)),
+      allow(['clipboard-sanitized-write', 'fullscreen', 'local-fonts'].includes(permission)),
     );
     session.defaultSession.webRequest.onBeforeRequest(
       { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },

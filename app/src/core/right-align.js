@@ -5,9 +5,8 @@
  * Whether a column is right-aligned is read from the page: other texts end where this one ends
  * while starting somewhere else, and more of them do so than start where it starts.
  */
-import { fallbackVariant, prepareText } from './text-edit.js';
+import { fontChoice, prepareText } from './text-edit.js';
 import { advance } from './text-group.js';
-import { textVariant } from './document.js';
 
 const AMOUNT = /^[-+(]?\s*(?:[€$£]\s*)?\d[\d.,'\s\u00a0\u202f]*(?:\s*(?:€|\$|£|%|[\p{L}²³]{1,4}))?\s*\)?$/u;
 const TOLERANCE = 0.8; // Points: programs round each amount's position.
@@ -47,22 +46,20 @@ export function isRightAligned(run, runs) {
 }
 
 /** The shift, in points of the page, that puts the new text's end where the old one was. */
-export async function rightAlignedOffset(doc, run, text, { size, segments, fontStyle } = {}) {
+export async function rightAlignedOffset(
+  doc,
+  run,
+  text,
+  { size, segments, fontStyle, fontFamily } = {},
+) {
   const parts = run.parts || [run];
   const factor = size / run.state.size;
   let width = 0;
   for (const { text: piece, part } of segments || [{ text, part: 0 }]) {
     const source = parts[part];
     if (!source || !piece) continue;
-    let variant;
-    if (fontStyle) {
-      const original = fallbackVariant(source);
-      variant = textVariant(
-        fontStyle.bold ?? original.startsWith('bold'),
-        fontStyle.italic ?? original.toLowerCase().includes('italic'),
-      );
-    }
-    const { encoded, font } = await prepareText(doc, source, piece, variant, text);
+    const choice = fontChoice(source, { fontStyle, fontFamily });
+    const { encoded, font } = await prepareText(doc, source, piece, choice, text);
     const drawn = advance(source, piece, source.state.size * factor, font, encoded[0]);
     const t = source.transform;
     width += (drawn * Math.hypot(t[0], t[1])) / source.state.size;

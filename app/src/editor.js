@@ -86,7 +86,15 @@ import {
   REVIEW_STATES,
 } from './core/annotations.js';
 import { COMMENT_KINDS } from './core/comments.js';
-import { ensureStyledFontFaces, cjkDraftFace, fallbackDraftFace } from './text-fonts.js';
+import {
+  ensureInstalledFace,
+  ensureStyledFontFaces,
+  cjkDraftFace,
+  fallbackDraftFace,
+  installedDraftFace,
+  loadInstalledFonts,
+} from './text-fonts.js';
+import { fontLabel, installedFontNames } from './core/installed-fonts.js';
 import {
   documentAccess,
   requireDocumentAccess,
@@ -331,6 +339,7 @@ export function createEditor({
   let color = '#111111',
     stroke = 2,
     textSize = 16,
+    textFamily = null, // The installed font of new text; null is Noto Sans.
     textBold = false,
     textItalic = false,
     textUnderline = false,
@@ -1769,11 +1778,12 @@ export function createEditor({
   const decorationChanged = (edit) =>
     edit.underline !== Boolean(edit.run?.underline) ||
     edit.strikethrough !== Boolean(edit.run?.strikethrough);
-  /** Whether a draft's bold or italic differs from what its text had. */
+  /** Whether a draft's font, bold or italic differs from what its text had. */
   const styleChanged = (edit) =>
-    edit.run
+    Boolean(edit.family) ||
+    (edit.run
       ? edit.bold !== edit.original.bold || edit.italic !== edit.original.italic
-      : edit.bold || edit.italic;
+      : edit.bold || edit.italic);
   /**
    * The face a draft is previewed and measured with; the text's own unless the style changed.
    * `value`, the draft's text, is passed when faces are chosen for each of its runs: reading it
@@ -1783,6 +1793,15 @@ export function createEditor({
     const bold = edit.run && edit.bold === edit.original.bold ? isBoldRun(run) : edit.bold;
     const italic =
       edit.run && edit.italic === edit.original.italic ? isItalicRun(run) : edit.italic;
+    const own = edit.run && !styleChanged(edit);
+    const installed =
+      !(own && edit.run.parts) &&
+      installedDraftFace(
+        run,
+        value,
+        own ? undefined : { family: edit.family, variant: textVariant(bold, italic) },
+      );
+    if (installed) return installed;
     const cjk = cjkDraftFace(
       run,
       value,
@@ -1820,15 +1839,18 @@ export function createEditor({
     return Promise.all([...weights].map((weight) => ensureStyledFontFaces(weight, text)));
   }
   /**
-   * Load the Noto Sans faces a draft previews in for characters its own font lacks, and lay it
-   * out again once each has loaded: until then the browser measures a stand-in face.
+   * Load the installed and Noto Sans faces a draft previews in, and lay it out again once each
+   * has loaded: until then the browser measures a stand-in face.
    */
-  function loadFallbackFaces(edit, variants) {
-    for (const variant of new Set(variants)) {
-      if (edit.fallbackFaces?.has(variant)) continue;
-      (edit.fallbackFaces ||= new Set()).add(variant);
-      ensureStyledFontFaces(variant).then((loaded) => {
-        if (loaded && textEdit === edit) layoutTextEdit();
+  function loadFallbackFaces(edit, faces) {
+    for (const key of new Set(faces.map((face) => face.installed || face.variant))) {
+      if (!key || edit.fallbackFaces?.has(key)) continue;
+      (edit.fallbackFaces ||= new Set()).add(key);
+      (typeof key === 'string' ? ensureStyledFontFaces(key) : ensureInstalledFace(key)).then(() => {
+        // A font that cannot be used gives way to another, so this lays out again either way.
+        if (textEdit !== edit) return;
+        applyDraftStyle(edit);
+        layoutTextEdit();
       });
     }
   }
@@ -1843,6 +1865,7 @@ export function createEditor({
       Promise.all(
         (edit.run?.parts || [edit.run]).map((run) => {
           const face = draftFace(edit, run, value);
+          if (face.installed) return ensureInstalledFace(face.installed);
           return ensureStyledFontFaces(
             textVariant(face.weight === 'bold', face.style === 'italic'),
             value,
@@ -5863,6 +5886,61 @@ export function createEditor({
       },
     };
   }
+  /**
+   * PDF Kalam: the font of the text, among those installed on the computer. The first choice
+   * keeps what the text has. A note says when the text cannot be written in its own font.
+   */
+  function textFontControl(edit) {
+    const runs = (edit.run?.parts || [edit.run]).filter(
+      (run) => run && (run.text || !edit.run.parts),
+    );
+    const own = [...new Set(runs.map((run) => fontLabel(run.fontName)))];
+    const names = installedFontNames();
+    const field = el(
+      'select',
+      { 'aria-label': 'Font', class: 'text-font-select' },
+      el(
+        'option',
+        { value: '' },
+        !edit.run ? 'Noto Sans' : own.length > 1 ? 'Several fonts' : own[0] || 'Document font',
+      ),
+      names.length ? el('hr') : null,
+      ...names.map((name) => el('option', { value: name }, name)),
+    );
+    field.value = names.includes(edit.family) ? edit.family : '';
+    edit.family = field.value || null;
+    const note = el('p', {
+      class: 'text-font-note',
+      role: 'status',
+      hidden: true,
+    });
+    field.onchange = () => {
+      if (textEdit !== edit) return;
+      edit.family = field.value || null;
+      if (!edit.run) textFamily = edit.family;
+      edit.error.hidden = true;
+      applyDraftStyle(edit);
+      layoutTextEdit();
+      updateStatus();
+    };
+    return {
+      root: el(
+        'div',
+        { class: 'text-position-controls text-font-control' },
+        el('label', {}, 'Font', field),
+        note,
+      ),
+      /** `faces` are those the draft is shown in. */
+      sync(faces) {
+        const replaced =
+          edit.run && !edit.family && faces.some((face) => /Noto Sans Styled/.test(face.family));
+        note.hidden = !replaced;
+        if (replaced)
+          note.textContent =
+            'The font of this text is not installed on this computer, or lacks some letter, so the text will be written in Noto Sans. You can choose another font.';
+      },
+    };
+  }
   async function checkpointText(edit) {
     // Typing remains one native undo session. Object drags are individual document edits.
     if (textEdit !== edit || edit.editing || !pendingTextEdit()) return;
@@ -6182,6 +6260,7 @@ export function createEditor({
           ...(edit.italic !== edit.original.italic && { italic: edit.italic }),
         }
       : undefined;
+    const fontFamily = edit.family || undefined;
     const flow = apply && paragraphChanged ? edit.input.exportLayout() : null;
     if (flow) {
       value = drawnText(edit, flow.text);
@@ -6230,6 +6309,7 @@ export function createEditor({
               size: edit.size,
               segments,
               fontStyle,
+              fontFamily,
             });
             offset = offset.map((n, i) => n + shift[i]);
           }
@@ -6251,6 +6331,7 @@ export function createEditor({
                 hex: edit.hex,
                 offset,
                 fontStyle,
+                fontFamily,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
               })
@@ -6261,6 +6342,7 @@ export function createEditor({
                 hex: edit.hex,
                 rotation: edit.rotation,
                 variant: textVariant(edit.bold, edit.italic),
+                family: edit.family,
                 underline: edit.underline,
                 strikethrough: edit.strikethrough,
               });
@@ -6326,6 +6408,7 @@ export function createEditor({
     if (finishingText) await finishingText;
     if (busy || !pageReady || destroyed || version !== textSelectionVersion) return;
     await finishDrafts();
+    await loadInstalledFonts();
     if (destroyed || version !== textSelectionVersion || !['select', 'text'].includes(tool)) return;
     pageImages.close();
     annotationLayer.clear();
@@ -6443,6 +6526,7 @@ export function createEditor({
       size: run?.state.size || textSize / viewport.userUnit,
       hex: run ? textColor(run) : color,
       rotation: viewport.rotation,
+      family: run ? null : textFamily,
       bold: run ? runStyle(run, isBoldRun) : textBold,
       italic: run ? runStyle(run, isItalicRun) : textItalic,
       underline: run ? Boolean(run.underline) : textUnderline,
@@ -6456,7 +6540,8 @@ export function createEditor({
     applyDraftStyle(edit);
     syncStyleButtons();
     edit.sizeControl = textSizeControl(edit);
-    panel.prepend(edit.sizeControl.root);
+    edit.fontControl = textFontControl(edit);
+    panel.prepend(edit.fontControl.root, edit.sizeControl.root);
     if (run?.paragraph) {
       edit.widthScale =
         Math.hypot(run.transform[0], run.transform[1]) /
@@ -6675,7 +6760,8 @@ export function createEditor({
         box.size,
         styleChanged(edit) ? (run) => draftFace(edit, run, value) : undefined,
       ) || [];
-    loadFallbackFaces(edit, face.variant ? [...fallbacks, face.variant] : fallbacks);
+    loadFallbackFaces(edit, [...fallbacks, face]);
+    edit.fontControl?.sync([...fallbacks, face]);
     const richLayout = edit.input.measureLayout?.();
     if (richLayout) {
       const shift = box.size * edit.run.ascent - richLayout.baseline;

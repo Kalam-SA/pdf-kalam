@@ -1,4 +1,9 @@
 {
+ "Font": "Fuente",
+ "Several fonts": "Varias fuentes",
+ "Document font": "Fuente del documento",
+ "The font of this text is not installed on this computer, or lacks some letter, so the text will be written in Noto Sans. You can choose another font.": "La fuente de este texto no está instalada en este equipo, o le falta alguna letra, así que el texto se escribirá en Noto Sans. Puedes elegir otra fuente.",
+ "The font “{0}” cannot be used in a PDF. Choose another font.": "La fuente «{0}» no se puede usar en un PDF. Elige otra.",
  "The paragraph layout could not be read. Select it again.": "No se ha podido leer la disposición del párrafo. Vuelve a seleccionarlo.",
  "Text field": "Campo de texto",
  "Date field": "Campo de fecha",

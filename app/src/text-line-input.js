@@ -1,6 +1,6 @@
 import { paragraphLayout } from './paragraph-layout.js';
 import { groupLineHeight } from './core/text-group.js';
-import { cjkDraftFace, fallbackDraftFace } from './text-fonts.js';
+import { cjkDraftFace, fallbackDraftFace, installedDraftFace } from './text-fonts.js';
 import { caretAt } from './text-caret.js';
 
 /**
@@ -103,7 +103,7 @@ export function textLineInput(group) {
       Object.assign(input.style, { textAlign: 'justify', textJustify: 'inter-word' });
     input.exportLayout = () => paragraphLayout(input, segments, group);
   }
-  /** Style each fragment; returns the Noto Sans faces previewing glyphs its font lacks. */
+  /** Style each fragment; returns the faces previewing glyphs its font lacks. */
   input.updateStyle = (hex, size, face) => {
     const fallbacks = [];
     if (group.paragraph) input.style.lineHeight = `${group.paragraph.leading * size}px`;
@@ -115,11 +115,14 @@ export function textLineInput(group) {
       const ratio =
         Math.hypot(run.transform[2], run.transform[3]) /
         Math.hypot(group.transform[2], group.transform[3]);
+      const chosen = face?.(run);
       const fallback =
-        face?.(run) ||
+        chosen ||
+        installedDraftFace(run, span.textContent) ||
         cjkDraftFace(run, span.textContent, undefined, value) ||
         fallbackDraftFace(run, span.textContent);
-      if (fallback?.variant) fallbacks.push(fallback.variant);
+      const standIn = !chosen && (fallback?.variant || fallback?.installed);
+      if (fallback?.variant || fallback?.installed) fallbacks.push(fallback);
       Object.assign(span.style, {
         fontFamily: fallback?.family ? `${fallback.family}, sans-serif` : run.fontFamily,
         fontWeight: fallback?.weight || run.fontWeight,
@@ -137,7 +140,7 @@ export function textLineInput(group) {
         // and a stand-in face takes the place of the source font: neither's taller font may
         // push its line further down than the paragraph's leading. A blank line keeps its
         // font's height.
-        lineHeight: /^[^\S\n]+$/.test(span.textContent) || fallback?.variant ? '0' : '',
+        lineHeight: /^[^\S\n]+$/.test(span.textContent) || standIn ? '0' : '',
       });
       const gap =
         span.dataset.gap && span.textContent === ' ' ? JSON.parse(span.dataset.gap) : null;
