@@ -3,6 +3,7 @@ import './desktop.js';
 import './style.css';
 import './shell/shell.css';
 import './glass-icons.css';
+import './shell/title-bar.css';
 import {
   el,
   icon,

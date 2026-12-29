@@ -8,6 +8,13 @@ const { t } = require('./messages.cjs');
 
 const isPicture = (file) => /\.(png|jpe?g)$/i.test(file);
 
+/**
+ * The page draws the title bar (`.topbar`, app/src/shell/title-bar.css) and the system its three
+ * buttons over it, in Kalam's grey and orange whatever the theme. The height is the bar's own
+ * without its border.
+ */
+const TITLE_BAR = { color: '#4a4b4c', symbolColor: '#e86725', height: 45 };
+
 class Tabs {
   /** `load(contents)` puts the app in a new page; `shown()` runs when a first window is. */
   constructor({ name, files, load, shown }) {
@@ -31,7 +38,9 @@ class Tabs {
       minHeight: 420,
       title: this.name,
       show: false,
-      backgroundColor: '#f6f3ef',
+      titleBarStyle: 'hidden',
+      titleBarOverlay: TITLE_BAR,
+      backgroundColor: TITLE_BAR.color,
       icon: app.isPackaged ? undefined : path.join(__dirname, '..', 'build', 'icon.png'),
     });
     // The program starts filling the screen; a tab moved to a window of its own does not.

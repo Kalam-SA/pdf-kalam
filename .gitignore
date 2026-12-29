@@ -28,3 +28,4 @@ build/printer-linux/
 
 # Lo que imprime tests/windows-printing.mjs
 printed/
+screen/

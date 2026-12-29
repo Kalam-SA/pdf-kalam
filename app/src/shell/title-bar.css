@@ -1,0 +1,72 @@
+/*
+ * PDF Kalam: the title bar of the desktop window. The menus, the tabs and Settings share it with
+ * the system's minimise, maximise and close buttons, which electron/tabs.cjs colours. It is
+ * Kalam's grey in both themes, so it always matches those buttons.
+ */
+:root.desktop {
+  --title-bar: 46px;
+  /* Three buttons of 46px, and some air before them. */
+  --window-buttons: 146px;
+}
+.desktop .topbar {
+  --surface: #4a4b4c;
+  --surface-2: #58595b;
+  --chrome: #4a4b4c;
+  --chrome-line: #646567;
+  --border: #646567;
+  --strong: #85868a;
+  --ink: #f5f5f2;
+  --muted: #cfd0d1;
+  --accent-text: #ffb58f;
+  --ico-knock: #4a4b4c;
+  color-scheme: dark;
+  color: var(--ink);
+  background: var(--chrome);
+  border-bottom: 1px solid var(--chrome-line);
+  height: var(--title-bar);
+  min-height: var(--title-bar);
+  padding: 0 var(--window-buttons) 0 10px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.desktop .topbar .topbar-row {
+  height: 45px;
+}
+/* What can be pressed is pressed; the rest of the bar moves the window. What opens over the bar
+   (a menu, a dialog) takes its own clicks too. */
+.desktop .topbar :is(button, input, a, .document-tab, .other-tab),
+.desktop :is(.menu, dialog, .toast) {
+  -webkit-app-region: no-drag;
+}
+/* With a menu open, a click on the bar closes it rather than taking hold of the window. */
+.desktop:has(.menu) .topbar {
+  -webkit-app-region: no-drag;
+}
+/* The start screen's bar is as tall as a PDF's, so nothing jumps between tabs. */
+.desktop .home .topbar {
+  gap: 10px;
+}
+.desktop .home .brand {
+  gap: 9px;
+  font-size: 14px;
+}
+.desktop .home .brand .app-icon {
+  width: 24px;
+  height: 24px;
+}
+/* The system hides its buttons when a page fills the screen. */
+.desktop:fullscreen .topbar,
+.desktop:has(:fullscreen) .topbar {
+  padding-right: 10px;
+}
+/* The list scrolls under the bar, and its scrollbar stays clear of the window's buttons. */
+.desktop .home {
+  height: 100dvh;
+  overflow: hidden;
+}
+.desktop .home-main {
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding-inline: max(36px, calc((100% - 1040px) / 2));
+}
