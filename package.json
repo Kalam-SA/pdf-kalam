@@ -35,7 +35,6 @@
       "artifactName": "PDF_KALAM-${version}-instalador.exe",
       "oneClick": true,
       "perMachine": true,
-      "packElevateHelper": false,
       "runAfterFinish": false,
       "differentialPackage": false,
       "include": "build/installer.nsh",
