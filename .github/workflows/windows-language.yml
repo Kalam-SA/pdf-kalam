@@ -1,0 +1,28 @@
+# Starts the program in a real Windows set to each language, and goes through it in Portuguese.
+name: Windows language
+on:
+  push:
+    paths: ['electron/messages.cjs', 'tests/languages.mjs', '.github/workflows/windows-language.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  language:
+    runs-on: windows-latest
+    # A failed try is seen in the job and its log, but does not fail the run: GitHub writes to
+    # people about failed runs, and these are tries made while working.
+    continue-on-error: true
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm --prefix app ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      - run: npm run build:app
+      - run: node tests/languages.mjs
+      - if: failure()
+        run: echo "::warning::TEST FAILED, see the log of this job"

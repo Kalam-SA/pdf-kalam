@@ -26,7 +26,7 @@ fs.writeFileSync(file, await source.save());
 const app = await _electron.launch({
   executablePath: process.env.PDF_KALAM_EXE || createRequire(path.join(root, 'package.json'))('electron'),
   args: [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), file],
-  env: { ...process.env, PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0', PDF_KALAM_USER: 'persona.ejemplo' },
+  env: { ...process.env, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0', PDF_KALAM_USER: 'persona.ejemplo' },
 });
 const page =
   app.windows().find((w) => w.url().startsWith('app:')) ||

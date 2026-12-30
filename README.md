@@ -14,10 +14,10 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
 - `app/src/desktop.js`: sustituye la nube de Puter por archivos locales.
 - `app/`: sin cuentas, sin SDK de Puter y sin analítica web; Guardar, Guardar como y Recientes
   trabajan con el disco; la descarga pasa a ser el diálogo de guardar del sistema.
-- Interfaz en español por defecto, o en inglés (Ajustes, Idioma). Los textos siguen en inglés en el
+- Interfaz en español, portugués de Portugal o inglés (Ajustes, Idioma). Los textos siguen en inglés en el
   código; al compilar, `app/scripts/i18n.mjs` los enlaza con `app/src/i18n/es.json`. Para corregir
   una traducción basta con cambiar ese archivo.
-- Reconocimiento de texto en español e inglés.
+- Reconocimiento de texto en español, portugués e inglés.
 - El texto nuevo y el reconocido conservan todas sus letras al buscar y copiar («Año» se leía «Añ»).
 - Los importes alineados a la derecha conservan su borde al editarlos.
 - Las tablas y los párrafos de los PDF hechos con «Microsoft Print to PDF» se editan por columnas y
@@ -60,6 +60,10 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
 - Archivo, Abrir recientes.
 - Pantalla de carga e icono del programa con el logotipo de Grupo Kalam. Salen de
   `electron/splash/logo.svg`; si se cambia, `npm run brand` los rehace (necesita ImageMagick).
+- Arranca en el idioma de Windows: español, portugués de Portugal o inglés. Si la persona elige otro
+  en Ajustes, manda ese. `languageFor` en `electron/messages.cjs` decide cuál toca.
+- Los textos en portugués están en `app/src/i18n/pt-PT.json` y `pt-PT-words.json`, con las mismas
+  claves que los españoles, y en `electron/messages.cjs`.
 - Los textos de la pantalla de carga son dibujos hechos con Century Gothic. Es una fuente comercial:
   sus archivos no van en el repo ni en el programa. Para cambiar un texto,
   `node scripts/splash-text.mjs <carpeta con GOTHIC.TTF y GOTHICB.TTF>` y después `npm run brand`.
@@ -74,6 +78,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     npm test           # pruebas del editor
     node tests/smoke.mjs   # recorre la app de escritorio
     node tests/spanish.mjs # español, OCR y firma con certificados ficticios (necesita openssl)
+    node tests/languages.mjs # idioma de arranque, portugués de Portugal y OCR en portugués
     node tests/windows-certificates.mjs # firma con certificados del almacén (en Linux, con mono)
     node tests/printing.mjs # ventana de impresión, con impresoras simuladas
     node tests/fonts.mjs   # fuentes al editar texto
@@ -97,7 +102,7 @@ archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
 `PDF_KALAM-<versión>.msi` instala para todas las personas del equipo, en Archivos de programa. Los
 datos de cada una van en `%APPDATA%\PDF Kalam`. En silencio, también desde la cuenta SYSTEM:
 
-    msiexec /i PDF_KALAM-0.9.0.msi /qn /norestart PREDETERMINADA=1
+    msiexec /i PDF_KALAM-0.9.1.msi /qn /norestart PREDETERMINADA=1
 
 `PREDETERMINADA=1` propone PDF Kalam para abrir los PDF, con la directiva
 `DefaultAssociationsConfiguration`. No toca una directiva que ya exista, y las actualizaciones la

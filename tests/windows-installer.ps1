@@ -84,6 +84,26 @@ Check "its $($expected.Count) files are there, and none of the earlier ones" ($e
 Check 'and it is still the one for PDF files' ((Policy) -eq "$folder\resources\predeterminada.xml" -and (Test-Path (Policy)))
 Open $pdf | Out-Null
 Close
+# Opens and closes many times, in several languages and with nothing attached to it.
+$before = Get-WinUserLanguageList
+$slowest = 0
+foreach ($tag in 'es-CL', 'en-US', 'pt-PT', 'es-ES', 'es-ES', 'en-US', 'pt-PT', 'es-ES', 'pt-PT', 'es-ES', 'en-US', 'es-ES') {
+  Set-WinUserLanguageList $tag -Force -WarningAction SilentlyContinue
+  Remove-Item "$env:APPDATA\PDF Kalam\recientes.json" -ErrorAction SilentlyContinue
+  $from = Get-Date
+  $p = Start-Process $exe "`"$pdf`"" -PassThru
+  while (-not (Test-Path "$env:APPDATA\PDF Kalam\recientes.json")) {
+    if (((Get-Date) - $from).TotalSeconds -gt 30) { throw "NOT: opens every time (stuck in $tag)" }
+    Start-Sleep -Milliseconds 200
+  }
+  $slowest = [Math]::Max($slowest, ((Get-Date) - $from).TotalSeconds)
+  Start-Sleep 2 # The window comes a little after the PDF is read.
+  # As a person does, not by force.
+  $p.CloseMainWindow() | Out-Null
+  if (-not $p.WaitForExit(15000)) { Write-Host "     closed by force in $tag"; Close }
+}
+Set-WinUserLanguageList $before -Force -WarningAction SilentlyContinue
+Check "opens 12 times out of 12, the slowest in $([Math]::Round($slowest, 1)) s" $true
 Check 'an older version does not go over it' ((Msi "/i `"$First`"" 1603) -and (Entry).DisplayVersion -ne $old)
 Check 'the same version can be installed again' ((Msi "/i `"$Second`"") -and (Test-Path $exe) -and @(Entry).Count -eq 1)
 

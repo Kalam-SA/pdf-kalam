@@ -401,6 +401,7 @@ function languageSelect(closeSettings) {
     },
     ...[
       ['es', 'Español'],
+      ['pt-PT', 'Português (Portugal)'],
       ['en', 'English'],
     ].map(([value, name]) => el('option', { value, lang: value, selected: value === language }, name)),
   );
@@ -480,7 +481,7 @@ function about() {
       el(
         'p',
         { class: 'muted' },
-        'Use Text to click and edit supported existing text, or add text in an empty area. Compatible paragraphs reflow within their column. Marks and images become part of the page. Deleting text is not redaction: use Redact a PDF to remove content for good. Scan & OCR recognizes Spanish and English text on the device. Password-protected PDFs open with their password and are encrypted again when saved; certificate-secured files are unsupported. Editing a signed PDF invalidates its signatures; sign last.',
+        'Use Text to click and edit supported existing text, or add text in an empty area. Compatible paragraphs reflow within their column. Marks and images become part of the page. Deleting text is not redaction: use Redact a PDF to remove content for good. Scan & OCR recognizes Spanish, Portuguese and English text on the device. Password-protected PDFs open with their password and are encrypted again when saved; certificate-secured files are unsupported. Editing a signed PDF invalidates its signatures; sign last.',
       ),
       el(
         'p',

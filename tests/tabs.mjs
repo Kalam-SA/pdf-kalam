@@ -27,7 +27,7 @@ fs.writeFileSync(damaged, 'no es un PDF');
 
 const electron = createRequire(path.join(root, 'package.json'))('electron');
 const args = [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])];
-const env = { ...process.env, PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0' };
+const env = { ...process.env, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0' };
 const problems = [];
 const launch = async (...files) => {
   const app = await _electron.launch({ executablePath: electron, args: [...args, ...files], env });
