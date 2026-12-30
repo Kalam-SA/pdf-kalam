@@ -84,7 +84,7 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
     node tests/tabs.mjs    # pestañas, recientes y segundo arranque
     node tests/windows-window.mjs # barra de título y botones; solo en Windows (GitHub Actions)
     node tests/windows-revocation.mjs # certificados revocados; solo en Windows (GitHub Actions)
-    npm run dist       # genera el instalador, el .exe portable y el .zip en release/
+    npm run dist       # genera el .msi, el .exe portable y el .zip en release/
 
 Los ajustes y la lista de recientes se guardan en `PDF_KALAM-datos`, junto al programa.
 
@@ -94,18 +94,19 @@ archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
 
 ### Instalador
 
-`PDF_KALAM-<versión>-instalador.exe` instala para todas las personas del equipo, en Archivos de
-programa. Los datos de cada una van en `%APPDATA%\PDF Kalam`.
+`PDF_KALAM-<versión>.msi` instala para todas las personas del equipo, en Archivos de programa. Los
+datos de cada una van en `%APPDATA%\PDF Kalam`. En silencio, también desde la cuenta SYSTEM:
 
-| Parámetro | Qué hace |
-| --- | --- |
-| `/S` | En silencio, también desde la cuenta SYSTEM |
-| `/PREDETERMINADA` | Propone PDF Kalam para abrir los PDF, con la directiva `DefaultAssociationsConfiguration`. No toca una directiva que ya exista |
+    msiexec /i PDF_KALAM-0.9.0.msi /qn /norestart PREDETERMINADA=1
 
-Termina con 0 si ha ido bien, 1618 si el programa está abierto (no toca nada: hay que repetirlo) y
-2 si no ha podido quitar la versión anterior. Se actualiza instalando encima. Para quitarlo en
-silencio: `"C:\Program Files\PDF Kalam\Uninstall PDF Kalam.exe" /allusers /S`.
+`PREDETERMINADA=1` propone PDF Kalam para abrir los PDF, con la directiva
+`DefaultAssociationsConfiguration`. No toca una directiva que ya exista, y las actualizaciones la
+conservan.
 
+Se actualiza instalando encima la versión nueva. Si el programa está abierto, instalar, actualizar y
+quitar terminan con 1603 sin tocar nada, para no perder un PDF sin guardar: hay que repetirlo.
+
+El `.msi` se compila en Linux con `wixl` y `msitools` (`scripts/msi.mjs`).
 `tests/windows-installer.ps1` lo prueba en un Windows de verdad.
 
 Para compilar la copia de una empresa, `PDF_KALAM_COMPANY` indica una carpeta de fuera del repositorio
