@@ -2,6 +2,18 @@
 
 Cada versión numerada tiene su `.exe` portable y, desde la 0.9.0, su `.msi`. Las mejoras van en commits separados.
 
+## 0.9.1 (30 de diciembre de 2026)
+
+- PDF Kalam está también en portugués de Portugal, incluidos la pantalla de carga, los avisos y el
+  inicio de sesión. Se elige en Ajustes, Idioma.
+- Al abrirse por primera vez usa el idioma de Windows: español, portugués o inglés. Con cualquier
+  otro idioma, sale en inglés. Quien ya eligió uno en Ajustes lo conserva.
+- El reconocimiento de texto (OCR) lee también portugués.
+- La ventana de inicio de sesión pide el correo antes de ir al navegador, para entrar con una cuenta
+  distinta de la que ya está abierta en él. Si se deja vacío, Microsoft enseña la lista de cuentas.
+- Si aun así Microsoft entra con otra cuenta, avisa y, al pulsar otra vez, pide la contraseña del
+  correo escrito.
+
 ## 0.9.0 (30 de diciembre de 2026)
 
 - Hay un instalador `.msi` para todo el equipo, que puede ir en silencio desde una herramienta de

@@ -102,7 +102,7 @@ archivos que el primero no tenía en uso, entre ellos `PDF_KALAM-firma.exe`.
 `PDF_KALAM-<versión>.msi` instala para todas las personas del equipo, en Archivos de programa. Los
 datos de cada una van en `%APPDATA%\PDF Kalam`. En silencio, también desde la cuenta SYSTEM:
 
-    msiexec /i PDF_KALAM-0.9.0.msi /qn /norestart PREDETERMINADA=1
+    msiexec /i PDF_KALAM-0.9.1.msi /qn /norestart PREDETERMINADA=1
 
 `PREDETERMINADA=1` propone PDF Kalam para abrir los PDF, con la directiva
 `DefaultAssociationsConfiguration`. No toca una directiva que ya exista, y las actualizaciones la
