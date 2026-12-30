@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What Windows opens PDF files with, for the DefaultAssociationsConfiguration policy. "Suggested"
+     (Windows 11) applies it once for each Version, and people can still choose another program. -->
+<DefaultAssociations Version="1">
+  <Association Identifier=".pdf" ProgId="PDFKalam.pdf" ApplicationName="PDF Kalam" Suggested="true" />
+</DefaultAssociations>

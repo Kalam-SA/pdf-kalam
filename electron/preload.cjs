@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('desktop', {
   /** Who signs the comments: the account at once, and the person's full name when it is known. */
   account: ipcRenderer.sendSync('account'),
   person: call('person'),
+  /** The account of the company's copy of the program, or null in a copy without sign-in. */
+  signedIn: call('signed-in'),
+  signOut: call('sign-out'),
   language: ipcRenderer.sendSync('language'),
   setLanguage: call('set-language'),
   open: call('open'),

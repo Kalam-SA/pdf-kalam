@@ -273,6 +273,7 @@ function settings() {
     globalThis.desktop && el('label', { for: 'language-select' }, 'Language'),
     globalThis.desktop && languageSelect(() => dialog.close()),
     globalThis.desktop?.installedCertificates && revocationChoice(),
+    globalThis.desktop && companyAccount(),
     accountSummary,
     button('Keyboard shortcuts', 'Keyboard', () => {
       dialog.close();
@@ -338,6 +339,27 @@ function settings() {
   dialog.addEventListener('close', () => settingsAccountViews.delete(refreshAccount), {
     once: true,
   });
+}
+/** PDF Kalam: the account of a company's copy of the program; empty in a copy without sign-in. */
+function companyAccount() {
+  const box = el('div', { class: 'stack', hidden: true });
+  call(globalThis.desktop.signedIn()).then((account) => {
+    if (!account) return;
+    const { name, username } = account;
+    const who = el('p', { class: 'muted' }, `Signed in as ${username ? `${name} (${username})` : name}`);
+    const out = button(
+      'Sign out',
+      'LogOut',
+      run(async () => {
+        await call(globalThis.desktop.signOut());
+        out.remove();
+        who.textContent = 'Signed out. PDF Kalam will ask for an account the next time you open it.';
+      }),
+    );
+    box.append(who, out);
+    box.hidden = false;
+  });
+  return box;
 }
 /** PDF Kalam: whether to ask the issuers of the signers' certificates, over the network. */
 function revocationChoice() {
