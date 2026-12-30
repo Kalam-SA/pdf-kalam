@@ -153,7 +153,7 @@ const PORTUGUESE = {
   'Continue in your browser. If it says that you do not have access, ask your IT department or try another email.':
     'Continue no navegador. Se indicar que não tem acesso, contacte a informática ou tente outro e-mail.',
   'Microsoft signed in {0}, the account open in the browser. Press again to sign in as {1}.':
-    'A Microsoft iniciou sessão com {0}, a conta aberta no navegador. Prima novamente para entrar como {1}.',
+    'A conta aberta no navegador é {0}. Prima novamente para entrar como {1}.',
   Close: 'Fechar',
   'The company settings of this copy of the program are damaged, so it cannot be opened. Tell your IT department.':
     'A configuração da empresa deste programa está danificada e não é possível abri-lo. Avise a informática.',

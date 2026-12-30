@@ -14,10 +14,10 @@ Lo que cambia en cada versión está en `CHANGELOG.md`.
 - `app/src/desktop.js`: sustituye la nube de Puter por archivos locales.
 - `app/`: sin cuentas, sin SDK de Puter y sin analítica web; Guardar, Guardar como y Recientes
   trabajan con el disco; la descarga pasa a ser el diálogo de guardar del sistema.
-- Interfaz en español por defecto, o en inglés (Ajustes, Idioma). Los textos siguen en inglés en el
+- Interfaz en español, portugués de Portugal o inglés (Ajustes, Idioma). Los textos siguen en inglés en el
   código; al compilar, `app/scripts/i18n.mjs` los enlaza con `app/src/i18n/es.json`. Para corregir
   una traducción basta con cambiar ese archivo.
-- Reconocimiento de texto en español e inglés.
+- Reconocimiento de texto en español, portugués e inglés.
 - El texto nuevo y el reconocido conservan todas sus letras al buscar y copiar («Año» se leía «Añ»).
 - Los importes alineados a la derecha conservan su borde al editarlos.
 - Las tablas y los párrafos de los PDF hechos con «Microsoft Print to PDF» se editan por columnas y
