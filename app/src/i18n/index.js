@@ -3,18 +3,24 @@
  * build wraps those that es.json translates in t() (scripts/i18n.mjs).
  */
 import es from './es.json' with { type: 'json' };
-import words from './es-words.json' with { type: 'json' };
+import esWords from './es-words.json' with { type: 'json' };
+import pt from './pt-PT.json' with { type: 'json' };
+import ptWords from './pt-PT-words.json' with { type: 'json' };
+
+/** Each catalogue, and its single words, which may be put inside a sentence. */
+const CATALOGUES = { es: [es, esWords], 'pt-PT': [pt, ptWords] };
 
 /** The desktop program says which language was chosen. Elsewhere (the tests) it is English. */
-export const language = globalThis.desktop?.language === 'es' ? 'es' : 'en';
-const spanish = language === 'es';
+const wanted = globalThis.desktop?.language;
+export const language = Object.hasOwn(CATALOGUES, wanted) ? wanted : 'en';
+const [texts, words] = CATALOGUES[language] ?? [{}, {}];
 
 /** `key` in the reader's language, with {0}, {1}… replaced by the arguments. */
 export function t(key, ...args) {
-  const text = spanish ? (es[key] ?? words[key] ?? key) : key;
+  const text = texts[key] ?? words[key] ?? key;
   if (!args.length) return text;
   // Some sentences are given a bare word, such as the kind of object: that is translated too.
-  const value = (arg) => (spanish && Object.hasOwn(words, arg) ? words[arg] : arg);
+  const value = (arg) => (Object.hasOwn(words, arg) ? words[arg] : arg);
   return text.replace(/\{(\d+)\}/g, (_, i) => value(args[i]));
 }
 

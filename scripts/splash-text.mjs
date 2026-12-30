@@ -1,4 +1,4 @@
-// Writes the loading screen's texts (electron/splash/text-es.svg and text-en.svg) as outlines in
+// Writes the loading screen's texts (electron/splash/text-<language>.svg) as outlines in
 // Century Gothic, the company's typeface. It is a commercial font: its files stay out of the
 // repository and of the program, which only carry these drawings.
 //   node scripts/splash-text.mjs <folder with GOTHIC.TTF and GOTHICB.TTF>
@@ -18,6 +18,7 @@ const WIDTH = 300;
 const HEIGHT = 108;
 const TEXTS = {
   es: ['Abriendo…', 'Basado en PDF Editor, de Puter Technologies Inc.', 'Software libre con licencia AGPL-3.0'],
+  'pt-PT': ['A abrir…', 'Baseado no PDF Editor, da Puter Technologies Inc.', 'Software livre com licença AGPL-3.0'],
   en: ['Opening…', 'Based on PDF Editor, by Puter Technologies Inc.', 'Free software under the AGPL-3.0 license'],
 };
 /** One centred line, its baseline at `y`. */

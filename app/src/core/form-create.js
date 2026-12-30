@@ -686,7 +686,7 @@ const EMAIL_CHECK =
   '{ app.alert("Enter a valid email address."); event.rc = false; }';
 const SPECIAL = { zip: 0, zip4: 1, phone: 2, ssn: 3 };
 /** PDF Kalam: new date fields put the day first when the program is in Spanish. */
-const DATE_PATTERN = language === 'es' ? 'dd/mm/yyyy' : 'mm/dd/yyyy';
+const DATE_PATTERN = language === 'en' ? 'mm/dd/yyyy' : 'dd/mm/yyyy';
 /**
  * Acrobat's own format scripts (AFNumber_, AFPercent_, AFDate_, AFSpecial_), which Acrobat
  * shows in its Format tab. Readers without JavaScript simply accept any text.

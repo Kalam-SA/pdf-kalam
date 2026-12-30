@@ -14172,7 +14172,7 @@ export function createEditor({
       el(
         'p',
         { class: 'muted' },
-        'Text found in scanned pages becomes selectable and searchable. The pages look the same; recognition runs on this device. Languages: Spanish and English.',
+        'Text found in scanned pages becomes selectable and searchable. The pages look the same; recognition runs on this device. Languages: Spanish, Portuguese and English.',
       ),
       el(
         'label',
