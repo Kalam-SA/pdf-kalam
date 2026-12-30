@@ -4,6 +4,7 @@
 //   PDF_KALAM-abierto.exe "C:\Program Files\PDF Kalam\." <UILevel>
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -22,11 +23,19 @@ static class Abierto {
     while (IsOpen(file)) {
       if (!visible) return 1;
       if (MessageBox.Show(
-            "PDF Kalam está abierto. Guarda tus documentos, cierra todas sus ventanas y pulsa Reintentar.",
+            Message(),
             "PDF Kalam", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) != DialogResult.Retry)
         return 1;
     }
     return 0;
+  }
+
+  static string Message() {
+    switch (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) {
+      case "es": return "PDF Kalam está abierto. Guarda tus documentos, cierra todas sus ventanas y pulsa Reintentar.";
+      case "pt": return "O PDF Kalam está aberto. Guarde os seus documentos, feche todas as janelas e prima Repetir.";
+      default: return "PDF Kalam is open. Save your documents, close all its windows and press Retry.";
+    }
   }
 
   static bool IsOpen(string file) {
