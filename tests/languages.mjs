@@ -1,7 +1,7 @@
 // The language the program starts in, and the Portuguese interface.
 // node tests/languages.mjs   (on Linux without a screen: xvfb-run -a node …)
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -47,6 +47,8 @@ const attach = async (options, tries = 4) => {
   } catch (error) {
     if (tries <= 1) throw error;
     console.log('again:', error.message.split('\n')[0]);
+    // The one that did open still has the data folder.
+    if (windows && process.env.CI) spawnSync('taskkill', ['/F', '/T', '/IM', 'electron.exe']);
     return attach(options, tries - 1);
   }
 };
@@ -63,8 +65,11 @@ const launch = async (tag, folder, args = [], extra = {}) => {
 };
 const languageOf = (page) => page.evaluate(() => [document.documentElement.lang, navigator.language, (1234.5).toLocaleString()]);
 const quit = async (app) => {
-  app.process().kill('SIGKILL'); // A gentler one asks about unsaved changes first.
-  await app.waitForEvent('close').catch(() => {});
+  const closed = app.waitForEvent('close');
+  // From inside: in Windows, app.process() is the shell that started the program, which outlives it.
+  // And at once, for there may be unsaved changes to ask about.
+  await app.evaluate(({ app }) => app.exit(0)).catch(() => {});
+  await closed;
 };
 for (const [tag, expected, heading] of [
   ['es-CL', 'es', 'PDF recientes'],

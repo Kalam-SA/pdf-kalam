@@ -1,7 +1,7 @@
 // The window in a real Windows, driven with the system's own mouse, which Playwright's goes past.
 // node tests/windows-window.mjs   (see .github/workflows/windows-window.yml)
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -70,12 +70,24 @@ const file = path.join(work, 'Memoria de ejemplo.pdf');
 fs.writeFileSync(file, await doc.save());
 
 const electron = createRequire(path.join(root, 'package.json'))('electron');
-const launch = (...files) =>
-  _electron.launch({
+// Playwright sometimes does not manage to attach to a program that did open. That one is
+// closed before trying again, for it still has the data folder.
+const launch = async (...files) => {
+  const options = {
     executablePath: electron,
     args: [root, ...files],
     env: { ...process.env, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0' },
-  });
+  };
+  for (let tries = 4; ; tries--) {
+    try {
+      return await _electron.launch({ ...options, timeout: 30000 });
+    } catch (error) {
+      if (tries <= 1) throw error;
+      console.log('again:', error.message.split('\n')[0]);
+      if (process.env.CI) spawnSync('taskkill', ['/F', '/T', '/IM', 'electron.exe']);
+    }
+  }
+};
 const state = (app) =>
   app.evaluate(({ BaseWindow, screen }) => {
     const [win] = BaseWindow.getAllWindows();
