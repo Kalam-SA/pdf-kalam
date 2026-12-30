@@ -97,6 +97,7 @@ foreach ($tag in 'es-CL', 'en-US', 'pt-PT', 'es-ES', 'es-ES', 'en-US', 'pt-PT', 
     Start-Sleep -Milliseconds 200
   }
   $slowest = [Math]::Max($slowest, ((Get-Date) - $from).TotalSeconds)
+  Start-Sleep 2 # The window comes a little after the PDF is read.
   # As a person does, not by force.
   $p.CloseMainWindow() | Out-Null
   if (-not $p.WaitForExit(15000)) { Write-Host "     closed by force in $tag"; Close }
