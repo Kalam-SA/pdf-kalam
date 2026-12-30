@@ -40,7 +40,7 @@ const open = async (signer, pdf = file) => {
   const app = await _electron.launch({
     executablePath: createRequire(path.join(root, 'package.json'))('electron'),
     args: [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), pdf],
-    env: { ...process.env, XDG_CONFIG_HOME: work, PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0', PDF_KALAM_SIGNER: JSON.stringify(signer) },
+    env: { ...process.env, XDG_CONFIG_HOME: work, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0', PDF_KALAM_SIGNER: JSON.stringify(signer) },
   });
   const page = app.windows().find((w) => w.url().startsWith('app:')) || (await app.waitForEvent('window'));
   await page.waitForFunction((name) => document.title.startsWith(name), path.basename(pdf, '.pdf'));

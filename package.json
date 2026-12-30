@@ -28,7 +28,7 @@
     "files": ["electron/**/*", "app/dist/**/*", "package.json", "LICENSE"],
     "asar": true,
     "extraResources": [{ "from": "build/signer", "to": "." }, { "from": "build/printer", "to": "." }],
-    "electronLanguages": ["es", "en-US"],
+    "electronLanguages": ["es", "pt-PT", "en-US"],
     "directories": { "app": ".", "output": "release", "buildResources": "build" },
     "win": { "icon": "build/icon.ico", "artifactName": "PDF_KALAM-${version}-carpeta.${ext}" },
     "portable": { "artifactName": "PDF_KALAM-${version}-portable.exe", "unpackDirName": true, "splashImage": "build/splash.bmp" },

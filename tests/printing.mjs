@@ -45,6 +45,7 @@ const app = await _electron.launch({
   args: [process.env.PDF_KALAM_APP || root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), file],
   env: {
     ...process.env,
+    PDF_KALAM_LANGUAGE: 'es',
     PDF_KALAM_DATA: path.join(work, 'datos'),
     PDF_KALAM_SPLASH: '0',
     PDF_KALAM_PRINTER: JSON.stringify(['node', path.join(root, 'tests/fake-printer.mjs')]),

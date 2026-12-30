@@ -8,6 +8,8 @@ import { addOcrTextLayer } from '../src/core/ocr.js';
 import { translateSource } from '../scripts/i18n.mjs';
 import es from '../src/i18n/es.json';
 import words from '../src/i18n/es-words.json';
+import pt from '../src/i18n/pt-PT.json';
+import ptWords from '../src/i18n/pt-PT-words.json';
 
 const fontBytes = readFileSync(new URL('../public/fonts/NotoSans-Regular.ttf', import.meta.url));
 beforeEach(() => {
@@ -63,6 +65,13 @@ describe('the Spanish interface', () => {
       for (const slot of slots(spanish)) expect(slots(english), english).toContain(slot);
     }
   });
+  it('has the same texts in Portuguese, with the same arguments', () => {
+    expect(Object.keys(pt)).toEqual(Object.keys(es));
+    expect(Object.keys(ptWords)).toEqual(Object.keys(words));
+    const slots = (text) => [...new Set(text.match(/\{\w+\}/g))].sort();
+    for (const [key, text] of Object.entries({ ...ptWords, ...pt }))
+      expect(slots(text), key).toEqual(slots({ ...words, ...es }[key]));
+  });
   it('has the single words that dialogs put together', () => {
     const known = { ...words, ...es };
     const label = (word) => word[0].toUpperCase() + word.slice(1);
@@ -76,9 +85,9 @@ describe('the Spanish interface', () => {
   });
 });
 
-it('puts the day first in new date fields', async () => {
+it.each(['es', 'pt-PT'])('puts the day first in new date fields (%s)', async (language) => {
   vi.resetModules();
-  vi.stubGlobal('desktop', { language: 'es' });
+  vi.stubGlobal('desktop', { language });
   try {
     const { addFormField, listFormFields } = await import('../src/core/form-create.js');
     const doc = await PDFDocument.create();

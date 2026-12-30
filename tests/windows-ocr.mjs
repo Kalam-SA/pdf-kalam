@@ -17,7 +17,7 @@ const open = async (tries) => {
     return await _electron.launch({
       executablePath: exe || createRequire(path.join(root, 'package.json'))('electron'),
       args: [...(exe ? [] : [root]), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])],
-      env: { ...process.env, PDF_KALAM_DATA: path.join(work, `datos${round++}`) },
+      env: { ...process.env, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: path.join(work, `datos${round++}`) },
       timeout: 30000,
     });
   } catch (error) {

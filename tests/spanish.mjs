@@ -16,7 +16,8 @@ const catalogue = { ...texts('es-words.json'), ...texts('es.json') };
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pdf-kalam-es-'));
 const shots = process.env.SHOTS;
 const step = (name) => console.log('ok  ', name);
-const env = { ...process.env, PDF_KALAM_DATA: path.join(work, 'datos') };
+// LANGUAGE is where Linux keeps the person's languages.
+const env = { ...process.env, LANGUAGE: 'es_ES', PDF_KALAM_DATA: path.join(work, 'datos') };
 
 /* A made-up authority and signer, in the two encodings .p12 files come in. */
 const ssl = (...args) => execFileSync('openssl', args, { cwd: work, stdio: 'pipe' });

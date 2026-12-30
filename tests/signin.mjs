@@ -151,7 +151,7 @@ const launch = async (env = {}) => {
   const app = await _electron.launch({
     executablePath: require('electron'),
     args: [root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), file],
-    env: { ...process.env, PDF_KALAM_DATA: data, PDF_KALAM_SPLASH: '0', PDF_KALAM_COMPANY: folder, PDF_KALAM_AUTHORITY: authority, ...env },
+    env: { ...process.env, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: data, PDF_KALAM_SPLASH: '0', PDF_KALAM_COMPANY: folder, PDF_KALAM_AUTHORITY: authority, ...env },
   });
   app.context().setDefaultTimeout(8000);
   const find = async (test) =>

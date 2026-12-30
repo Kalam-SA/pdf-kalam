@@ -74,7 +74,7 @@ const launch = (...files) =>
   _electron.launch({
     executablePath: electron,
     args: [root, ...files],
-    env: { ...process.env, PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0' },
+    env: { ...process.env, PDF_KALAM_LANGUAGE: 'es', PDF_KALAM_DATA: path.join(work, 'datos'), PDF_KALAM_SPLASH: '0' },
   });
 const state = (app) =>
   app.evaluate(({ BaseWindow, screen }) => {

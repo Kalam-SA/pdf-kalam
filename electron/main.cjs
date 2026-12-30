@@ -8,7 +8,7 @@ const printing = require('./printing.cjs');
 const signin = require('./signin.cjs');
 const { Files, describe } = require('./files.cjs');
 const { Tabs } = require('./tabs.cjs');
-const { LANGUAGES, getLanguage, setLanguage, t } = require('./messages.cjs');
+const { LANGUAGES, getLanguage, languageFor, setLanguage, t } = require('./messages.cjs');
 
 const APP = 'PDF Kalam';
 const DIST = path.join(__dirname, '..', 'app', 'dist');
@@ -41,7 +41,7 @@ if (data) {
   app.setPath('sessionData', path.join(data, 'navegador'));
 }
 
-/* ---------- The language: Spanish unless the person chose another in Settings ---------- */
+/* ---------- The language: that of Windows unless the person chose another in Settings ---------- */
 const settingsFile = path.join(app.getPath('userData'), 'ajustes.json');
 const readSettings = () => {
   try {
@@ -51,9 +51,13 @@ const readSettings = () => {
   }
 };
 const chosenLanguage = process.env.PDF_KALAM_LANGUAGE || readSettings().language;
-if (LANGUAGES.includes(chosenLanguage)) setLanguage(chosenLanguage);
+setLanguage(
+  LANGUAGES.includes(chosenLanguage)
+    ? chosenLanguage
+    : languageFor(app.getPreferredSystemLanguages()),
+);
 // Dates, numbers, and the few words Chromium shows itself.
-app.commandLine.appendSwitch('lang', getLanguage() === 'es' ? 'es' : 'en-US');
+app.commandLine.appendSwitch('lang', getLanguage() === 'en' ? 'en-US' : getLanguage());
 
 // Nothing here needs the network, so Chromium's own background requests go nowhere either. A company's
 // copy asks Microsoft for the person's account, and only that server has an address.
