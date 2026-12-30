@@ -40,8 +40,18 @@ const systemIn = (tag) => {
   if (windows) execFileSync('powershell', ['-NoProfile', '-Command', `Set-WinUserLanguageList ${tag} -Force`]);
   return { LANGUAGE: tag.replace('-', '_') };
 };
+// In Windows, Playwright sometimes does not manage to attach to a program that did open.
+const attach = async (options, tries = 4) => {
+  try {
+    return await _electron.launch({ ...options, timeout: 30000 });
+  } catch (error) {
+    if (tries <= 1) throw error;
+    console.log('again:', error.message.split('\n')[0]);
+    return attach(options, tries - 1);
+  }
+};
 const launch = async (tag, folder, args = [], extra = {}) => {
-  const app = await _electron.launch({
+  const app = await attach({
     executablePath: require('electron'),
     args: [root, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : []), ...args],
     env: { ...process.env, ...systemIn(tag), PDF_KALAM_DATA: path.join(work, folder), PDF_KALAM_SPLASH: '0', ...extra },
