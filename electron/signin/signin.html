@@ -20,10 +20,16 @@
         width: 100%; padding: 10px 16px; border-radius: 10px; border: 1px solid transparent;
         font: inherit; cursor: pointer; -webkit-app-region: no-drag;
       }
+      form { width: 100%; text-align: left; -webkit-app-region: no-drag; }
+      label { display: block; font-size: 13px; margin-bottom: 4px; }
+      input {
+        width: 100%; padding: 9px 12px; margin-bottom: 14px; border-radius: 10px; font: inherit;
+        border: 1px solid #9a9b9c; background: #fff; color: #1d1d1d;
+      }
       #start { background: #e86725; color: #1d1d1d; font-weight: 700; }
       #close { background: transparent; color: #fff; border-color: #9a9b9c; }
       button:hover { filter: brightness(1.08); }
-      button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
       [hidden] { display: none; }
     </style>
   </head>
@@ -32,7 +38,11 @@
       <img src="../splash/logo.svg" alt="Grupo Kalam" />
       <h1>PDF Kalam</h1>
       <p id="message" role="status"></p>
-      <button id="start" type="button"></button>
+      <form id="form">
+        <label id="label" for="email"></label>
+        <input id="email" type="email" autocomplete="off" spellcheck="false" />
+        <button id="start" type="submit"></button>
+      </form>
       <button id="close" type="button"></button>
     </main>
     <script src="signin.js"></script>

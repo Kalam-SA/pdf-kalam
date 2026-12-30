@@ -63,8 +63,11 @@ const SPANISH = {
     'Inicia sesión con tu cuenta del trabajo para usar PDF Kalam.',
   'Sign in': 'Iniciar sesión',
   'Open the browser again': 'Volver a abrir el navegador',
-  'Continue in your browser. This window closes by itself when you finish.':
-    'Sigue en el navegador. Esta ventana se cierra sola cuando termines.',
+  'Work email': 'Correo del trabajo',
+  'Continue in your browser. If it says that you do not have access, ask your IT department or try another email.':
+    'Sigue en el navegador. Si dice que no tienes acceso, pídeselo a informática o prueba con otro correo.',
+  'Microsoft signed in {0}, the account open in the browser. Press again to sign in as {1}.':
+    'Microsoft ha entrado con {0}, la cuenta abierta en el navegador. Pulsa otra vez para entrar con {1}.',
   Close: 'Cerrar',
   'The company settings of this copy of the program are damaged, so it cannot be opened. Tell your IT department.':
     'La configuración de empresa de este programa está dañada y no se puede abrir. Avisa a informática.',

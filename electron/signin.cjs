@@ -31,7 +31,6 @@ let file = '';
 function load() {
   try {
     const saved = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
-    if (saved.chooseAccount) return { chooseAccount: true };
     const own = saved.tenantId === settings.tenantId && saved.clientId === settings.clientId;
     return own && Number.isFinite(saved.verified) ? saved : null;
   } catch {
@@ -61,7 +60,7 @@ function accept(value) {
 /** Before anything opens. Gives null when the program may open, or why it has to ask. */
 async function check() {
   const saved = load();
-  if (!saved || saved.chooseAccount) return { choose: Boolean(saved) };
+  if (!saved) return {};
   try {
     if (!saved.refresh) return { hint: saved.username };
     accept(await entra.renew(saved, AbortSignal.timeout(PATIENCE)));
@@ -88,11 +87,11 @@ const REASONS = {
   refused: 'Microsoft did not confirm your account. Sign in again.',
 };
 /** Resolves once the person has signed in. Closing the window ends the program. */
-function ask({ reason, choose = false, hint = '' }) {
+function ask({ reason, hint = '' }) {
   return new Promise((resolve) => {
     const win = new BrowserWindow({
       width: 400,
-      height: 440,
+      height: 510,
       frame: false,
       resizable: false,
       maximizable: false,
@@ -111,6 +110,7 @@ function ask({ reason, choose = false, hint = '' }) {
     });
     win.once('ready-to-show', () => win.show());
     let attempt = null;
+    let insist = ''; // The address Microsoft answered with another account.
     const own = (event) => event.sender === win.webContents;
     ipcMain.handle('signin-texts', (event) => {
       if (!own(event)) return null;
@@ -118,19 +118,28 @@ function ask({ reason, choose = false, hint = '' }) {
         language: getLanguage(),
         message: t(REASONS[reason] || 'Sign in with your work account to use PDF Kalam.'),
         broken: reason === 'settings',
+        email: hint,
+        label: t('Work email'),
         signIn: t('Sign in'),
         again: t('Open the browser again'),
-        waiting: t('Continue in your browser. This window closes by itself when you finish.'),
+        waiting: t(
+          'Continue in your browser. If it says that you do not have access, ask your IT department or try another email.',
+        ),
         close: t('Close'),
       };
     });
     /** Gives the reason it failed, or null when it was given up for another attempt. */
-    ipcMain.handle('signin-start', async (event) => {
+    ipcMain.handle('signin-start', async (event, address) => {
       if (!own(event) || reason === 'settings') return null;
       attempt?.abort();
       const mine = (attempt = new AbortController());
+      const email = String(address || '').trim();
       try {
-        const session = await entra.signIn({ signal: mine.signal, choose, hint });
+        const session = await entra.signIn({
+          signal: mine.signal,
+          email,
+          password: Boolean(email) && email === insist,
+        });
         if (mine.signal.aborted) return null;
         accept(session);
         resolve(win);
@@ -138,6 +147,10 @@ function ask({ reason, choose = false, hint = '' }) {
       } catch (error) {
         if (mine.signal.aborted) return null;
         if (!win.isDestroyed()) win.focus();
+        if (error.code === 'other-account') {
+          insist = email;
+          return t('Microsoft signed in {0}, the account open in the browser. Press again to sign in as {1}.', error.message, email);
+        }
         return t(REASONS[error.code] || REASONS.refused);
       }
     });
@@ -188,7 +201,6 @@ function signOut() {
   if (!settings) return;
   current = { ...current, refresh: '' };
   forget();
-  save({ chooseAccount: true });
 }
 
 module.exports = { account, guard, host: settings && new URL(authority).hostname, signOut };

@@ -50,8 +50,13 @@ class Entra {
     return this.#token({ grant_type: 'refresh_token', refresh_token: session.refresh }, { signal });
   }
 
-  /** The person signs in with their browser. `choose`: Microsoft asks which account to use. */
-  async signIn({ signal, choose = false, hint = '' } = {}) {
+  /**
+   * The person signs in with their browser, as `email` or, without one, choosing among accounts.
+   * Fails with `other-account` when Microsoft gave another, which happens with the one the browser
+   * already had open. `password` makes Microsoft ask for it, and then takes the account it gives:
+   * an address may not be the name of its account.
+   */
+  async signIn({ signal, email = '', password = false } = {}) {
     const random = () => crypto.randomBytes(32).toString('base64url');
     const [state, nonce, verifier] = [random(), random(), random()];
     const answer = await this.#listen(state, signal);
@@ -67,15 +72,18 @@ class Entra {
         nonce,
         code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
         code_challenge_method: 'S256',
-        ...(choose && { prompt: 'select_account' }),
-        ...(hint && !choose && { login_hint: hint }),
+        // Microsoft does not take a hint and `select_account` together.
+        ...(email ? { login_hint: email, ...(password && { prompt: 'login' }) } : { prompt: 'select_account' }),
       });
       await this.browse(`${this.authority}/${this.settings.tenantId}/oauth2/v2.0/authorize?${query}`);
       const code = await answer.code;
-      return await this.#token(
+      const session = await this.#token(
         { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier },
         { signal, nonce },
       );
+      if (email && !password && session.username.toLowerCase() !== email.toLowerCase())
+        throw failure('other-account', session.username);
+      return session;
     } finally {
       answer.close();
     }
